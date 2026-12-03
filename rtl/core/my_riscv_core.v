@@ -43,7 +43,7 @@ module my_riscv_core #(
         .opcode(opcode), .funct3(funct3), .funct7_5(funct7[5]),
         .reg_write(reg_write), .alu_src(alu_src),
         .mem_write(mem_write), .mem_read(mem_read),
-	.jalr(jalr), alu_a_sel(alu_a_sel),
+	.jalr(jalr), .alu_a_sel(alu_a_sel),
         .result_src(result_src), .branch(branch), .jump(jump),
         .alu_ctrl(alu_ctrl)
     );
@@ -74,11 +74,11 @@ module my_riscv_core #(
     always @(*) begin
         case(funct3)
             3'b000: take_branch = (rs1_data == rs2_data);           // BEQ (Bằng nhau)
-            3'b001: take_branch = (rs1_data !== rs2_data);          // BNE (Khác nhau)
+            3'b001: take_branch = (rs1_data != rs2_data);          // BNE (Khác nhau)
             3'b100: take_branch = ($signed(rs1_data) < $signed(rs2_data));  // BLT (Nhỏ hơn)
             3'b101: take_branch = ($signed(rs1_data) >= $signed(rs2_data));  // BGE
             3'b110: take_branch = (rs1_data < rs2_data);  // BLTU
-            3'b110: take_branch = (rs1_data >= rs2_data);  // BLTU
+            3'b111: take_branch = (rs1_data >= rs2_data);  // BLTU
             default: take_branch = 0;
         endcase
     end
@@ -89,10 +89,13 @@ module my_riscv_core #(
 	    case (funct3[1:0])
 		    2'b00: begin st_wstrb = 4'b0001 << alu_result[1:0];
 		    		 st_wdata = {4{rs2_data[7:0]}};
+			 end
 		    2'b01: begin st_wstrb = 4'b0011 << alu_result[1:0];
 		    		 st_wdata = {2{rs2_data[15:0]}};
+			 end
 		    default: begin st_wstrb = 4'b1111;
 		    		 st_wdata = rs2_data;
+			 end
 	    endcase
     end
 

@@ -51,6 +51,7 @@ module control_unit (
 	    7'b1100111: begin
 		    reg_write = 1; jalr = 1; alu_src = 1; alu_op = 2'b00;
 		    result_src = 2'b10;
+	    end
             7'b0110111: begin // LUI (Load Upper Immediate)
                 reg_write = 1; alu_src = 1; alu_op = 2'b00; alu_a_sel = A_ZERO;
             end

@@ -119,10 +119,10 @@ module soc_top (
     always @(posedge clk) begin
         if (ram_valid) begin
 		if (ram_we) begin
-			if (ram_wstrb[0]) sram_memory[ram_addr[15:2][7:0]  <= ram_wdata[7:0];
-			if (ram_wstrb[1]) sram_memory[ram_addr[15:2][15:8]  <= ram_wdata[15:8];
-			if (ram_wstrb[2]) sram_memory[ram_addr[15:2][23:16]  <= ram_wdata[25:16];
-			if (ram_wstrb[3]) sram_memory[ram_addr[15:2][31:24]  <= ram_wdata[31:24];
+			if (ram_wstrb[0]) sram_memory[ram_addr[15:2][7:0]]  <= ram_wdata[7:0];
+			if (ram_wstrb[1]) sram_memory[ram_addr[15:2][15:8]]  <= ram_wdata[15:8];
+			if (ram_wstrb[2]) sram_memory[ram_addr[15:2][23:16]]  <= ram_wdata[23:16];
+			if (ram_wstrb[3]) sram_memory[ram_addr[15:2][31:24]]  <= ram_wdata[31:24];
 		end else ram_rdata_reg <= sram_memory[ram_addr[15:2]];
 
             ram_ready_reg <= 1'b1;
