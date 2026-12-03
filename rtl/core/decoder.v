@@ -24,7 +24,7 @@ module decoder (
     always @(*) begin
         case (opcode)
             // Instruction I-Type (imm[11:0]|rs1|funct3|rd|opcode)
-            7'b0010011, 7'b0000011: 
+            7'b0010011, 7'b0000011, 7'b1100111: 
                 imm_out = { {20{instr[31]}}, instr[31:20] }; // Sign-extend 12 bits thành 32 bits
 
             // Instruction S-Type (imm[11:5]|rs2|rs1|funct3|imm[4:0]|opcode)

@@ -11,8 +11,14 @@ module control_unit (
     output reg  [1:0] result_src, 
     output reg        branch,     
     output reg        jump,      
+    output reg 	      jalr,
+    output reg	[1:0] alu_a_sel,
     output reg  [3:0] alu_ctrl    
 );
+
+    localparam A_RS1 = 2'b00; //Default A = rs1_data
+    localparam A_PC = 2'b01; //AUIPC A = pc
+    localparam A_ZERO = 2'b10; //LUI A = 0
 
     reg [1:0] alu_op; 
 
@@ -20,6 +26,8 @@ module control_unit (
     always @(*) begin
         reg_write = 0; alu_src = 0; mem_write = 0; mem_read = 0; 
         result_src = 2'b00; branch = 0; jump = 0; alu_op = 2'b00;
+	jalr = 0;
+	alu_a_sel = A_RS1;
 
         case (opcode)
             7'b0110011: begin // R-Type (ADD, SUB, AND...)
@@ -28,29 +36,35 @@ module control_unit (
             7'b0010011: begin // I-Type (ADDI, ORI...)
                 reg_write = 1; alu_src = 1; alu_op = 2'b10;
             end
-            7'b0000011: begin // Load (LW - Đọc RAM)
+            7'b0000011: begin // Load (LB, LH, LW, LBU, LHU)
                 reg_write = 1; alu_src = 1; mem_read = 1; result_src = 2'b01; alu_op = 2'b00;
             end
-            7'b0100011: begin // Store (SW - Ghi RAM)
+            7'b0100011: begin // Store (SB - SH - SW)
                 alu_src = 1; mem_write = 1; alu_op = 2'b00;
             end
-            7'b1100011: begin // Branch (BEQ, BNE - Rẽ nhánh)
+            7'b1100011: begin // Branch
                 branch = 1; alu_src = 0; alu_op = 2'b01;
             end
             7'b1101111: begin // JAL (Jump - Nhảy)
                 reg_write = 1; jump = 1; result_src = 2'b10;
             end
+	    7'b1100111: begin
+		    reg_write = 1; jalr = 1; alu_src = 1; alu_op = 2'b00;
+		    result_src = 2'b10;
             7'b0110111: begin // LUI (Load Upper Immediate)
-                reg_write = 1; alu_src = 1; alu_op = 2'b11; // Có thể tùy biến thêm
+                reg_write = 1; alu_src = 1; alu_op = 2'b00; alu_a_sel = A_ZERO;
             end
+	    7'b0010111: begin
+		    reg_write = 1; alu_src = 1; alu_op = 2'b00; alu_a_sel = A_PC;
+	    end
         endcase
     end
 
 
     always @(*) begin
         case (alu_op)
-            2'b00: alu_ctrl = 4'b0000; // Load/Store -> CỘNG
-            2'b01: alu_ctrl = 4'b1000; // Branch -> TRỪ (Để so sánh)
+            2'b00: alu_ctrl = 4'b0000; // Load/Store/LUI/AUIPC/JALR -> CỘNG
+            2'b01: alu_ctrl = 4'b1000; // Branch -> TRỪ 
             2'b10: begin // Lệnh R-Type / I-Type
                 case (funct3)
                     3'b000: alu_ctrl = (funct7_5 && opcode == 7'b0110011) ? 4'b1000 : 4'b0000; // SUB/ADD
