@@ -7,6 +7,7 @@ module bus_arbiter (
     input  wire [31:0] m0_addr,
     input  wire        m0_valid,
     input  wire        m0_we,      
+    input  wire [3:0]  m0_wstrb,
     input  wire [31:0] m0_wdata,
     output wire [31:0] m0_rdata,
     output wire        m0_ready,   
@@ -15,6 +16,7 @@ module bus_arbiter (
     input  wire [31:0] m1_addr,
     input  wire        m1_valid,
     input  wire        m1_we,
+    input  wire [3:0]  m1_wstrb,
     input  wire [31:0] m1_wdata,
     output wire [31:0] m1_rdata,
     output wire        m1_ready,
@@ -23,6 +25,7 @@ module bus_arbiter (
     output wire [31:0] s0_addr,
     output wire        s0_valid,
     output wire        s0_we,
+    output wire [3:0]  s0_wstrb,
     output wire [31:0] s0_wdata,
     input  wire [31:0] s0_rdata,
     input  wire        s0_ready,
@@ -31,6 +34,7 @@ module bus_arbiter (
     output wire [31:0] s1_addr,
     output wire        s1_valid,
     output wire        s1_we,
+    output wire [3:0]  s1_wstrb,
     output wire [31:0] s1_wdata,
     input  wire [31:0] s1_rdata,
     input  wire        s1_ready
@@ -47,6 +51,7 @@ module bus_arbiter (
     wire [31:0] bus_addr   = grant_m1 ? m1_addr   : (grant_m0 ? m0_addr   : 32'h0);
     wire        bus_we     = grant_m1 ? m1_we     : (grant_m0 ? m0_we     : 1'b0);
     wire [31:0] bus_wdata  = grant_m1 ? m1_wdata  : (grant_m0 ? m0_wdata  : 32'h0);
+    wire [3:0]  bus_wstrb  = grant_m1 ? m1_wstrb  : (grant_m0 ? m0_wstrb  : 4'h0);
     wire        bus_valid  = grant_m1 | grant_m0; // Enable bus if any master is requesting
 
     // 3. ADDRESS DECODING 
@@ -63,10 +68,12 @@ module bus_arbiter (
     assign s0_addr  = bus_addr;
     assign s0_we    = bus_we;
     assign s0_wdata = bus_wdata;
+    assign s0_wstrb = bus_wstrb;
 
     assign s1_addr  = bus_addr;
     assign s1_we    = bus_we;
     assign s1_wdata = bus_wdata;
+    assign s1_wstrb = bus_wstrb;
 
 
     // RETURN PATH 
