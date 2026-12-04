@@ -8,7 +8,7 @@
 //   Cau hinh duoc chot luc start: cfg_h, cfg_w (3..64, H*W <= 4096),
 //   cfg_pad (1 = padding same), cfg_relu.
 //
-//   Duong ong pha COMPUTE (tat ca dung chung en = !fifo_full):
+//   Duong ong pha COMPUTE (tat ca dung chung en = !fifo_full trong COMPUTE/DRAIN):
 //     sinh dia chi (y, x, t) -> doc bo dem (1 cycle) -> mang 16x16 (31 cycle)
 //     -> cong don 9 tap + bias -> requant 2 tang -> FIFO ra 16 x 128 bit
 //     -> tach thanh 4 word ra m_tdata
@@ -68,8 +68,10 @@ module accel_core (
     reg        [95:0] xpack;          // 3 word dau cua mot pixel
 
     // ---------------- Back-pressure ----------------
+    // en chi bat trong COMPUTE / DRAIN: ngoai hai pha nay duong ong rong, dong bang
+    // no giam toggle (cong suat) va giup mo phong SoC nhanh hon nhieu
     wire fifo_full;
-    wire en = !fifo_full;
+    wire en = (ph == P_COMPUTE || ph == P_DRAIN) && !fifo_full;
 
     // ---------------- Sinh dia chi ----------------
     reg        gen_on;                // dang phat (y, x, t)
@@ -199,7 +201,7 @@ module accel_core (
             if (busy) cyc_total <= cyc_total + 32'd1;
             if (loading && !s_tvalid) cyc_wait_in <= cyc_wait_in + 32'd1;
             if (gen_on && en) cyc_compute <= cyc_compute + 32'd1;
-            if ((ph == P_COMPUTE || ph == P_DRAIN) && !en) cyc_stall_out <= cyc_stall_out + 32'd1;
+            if ((ph == P_COMPUTE || ph == P_DRAIN) && fifo_full) cyc_stall_out <= cyc_stall_out + 32'd1;
 
             // ---------------- Sinh dia chi (y, x, ky, kx) ----------------
             if (en) begin
