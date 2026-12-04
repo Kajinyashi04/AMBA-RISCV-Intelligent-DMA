@@ -32,3 +32,10 @@ vvp -n build/dmasoc.vvp | grep -v WARNING
 echo "=== VP_DMA_01: tb_soc (sw/firmware.hex, che do threshold) ==="
 iverilog -g2012 -o build/soc.vvp $RTL sim/tb_soc.v
 (cd sim && vvp -n ../build/soc.vvp | grep -E "VP_DMA_01|ERROR|TIMEOUT")
+
+echo "=== Accelerator A1: golden model selftest ==="
+python3 model/conv_golden.py --selftest
+
+echo "=== Accelerator A2: tb_accel_array (mang 16x16 PE) ==="
+iverilog -g2012 -o build/arr.vvp rtl/accel/*.v sim/tb_accel_array.v
+vvp -n build/arr.vvp | grep -v WARNING
