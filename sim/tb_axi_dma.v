@@ -1,0 +1,158 @@
+`timescale 1ns/1ps
+// Test don vi cho axi_dma: BFM o M0 lap trinh DMA qua S1 va doc RAM o S0,
+// DMA la master M1. Cong stream noi voi mo hinh accelerator trong testbench.
+module tb_axi_dma;
+    reg clk = 0, rst_n = 0;
+    always #5 clk = ~clk;
+
+    wire [31:0] m0_awaddr, m0_wdata, m0_araddr, m0_rdata;
+    wire [3:0]  m0_wstrb;
+    wire [1:0]  m0_bresp, m0_rresp;
+    wire m0_awvalid, m0_awready, m0_wvalid, m0_wready, m0_bvalid, m0_bready, m0_arvalid, m0_arready, m0_rvalid, m0_rready;
+    wire [31:0] m1_awaddr, m1_wdata, m1_araddr, m1_rdata;
+    wire [3:0]  m1_wstrb;
+    wire [1:0]  m1_bresp, m1_rresp;
+    wire m1_awvalid, m1_awready, m1_wvalid, m1_wready, m1_bvalid, m1_bready, m1_arvalid, m1_arready, m1_rvalid, m1_rready;
+    wire [31:0] s0_awaddr, s0_wdata, s0_araddr, s0_rdata;
+    wire [3:0]  s0_wstrb;
+    wire [1:0]  s0_bresp, s0_rresp;
+    wire s0_awvalid, s0_awready, s0_wvalid, s0_wready, s0_bvalid, s0_bready, s0_arvalid, s0_arready, s0_rvalid, s0_rready;
+    wire [31:0] s1_awaddr, s1_wdata, s1_araddr, s1_rdata;
+    wire [3:0]  s1_wstrb;
+    wire [1:0]  s1_bresp, s1_rresp;
+    wire s1_awvalid, s1_awready, s1_wvalid, s1_wready, s1_bvalid, s1_bready, s1_arvalid, s1_arready, s1_rvalid, s1_rready;
+    wire [31:0] s2_awaddr, s2_wdata, s2_araddr, s2_rdata;
+    wire [3:0]  s2_wstrb;
+    wire [1:0]  s2_bresp, s2_rresp;
+    wire s2_awvalid, s2_awready, s2_wvalid, s2_wready, s2_bvalid, s2_bready, s2_arvalid, s2_arready, s2_rvalid, s2_rready;
+    wire [31:0] s3_awaddr, s3_wdata, s3_araddr, s3_rdata;
+    wire [3:0]  s3_wstrb;
+    wire [1:0]  s3_bresp, s3_rresp;
+    wire s3_awvalid, s3_awready, s3_wvalid, s3_wready, s3_bvalid, s3_bready, s3_arvalid, s3_arready, s3_rvalid, s3_rready;
+
+    wire [31:0] ax_o_data, ax_i_data;
+    wire        ax_o_valid, ax_o_ready, ax_i_valid, ax_i_ready, dma_done;
+
+    axi_lite_interconnect ic (.clk(clk), .rst_n(rst_n), .m0_awaddr(m0_awaddr), .m0_awvalid(m0_awvalid), .m0_awready(m0_awready), .m0_wdata(m0_wdata), .m0_wstrb(m0_wstrb), .m0_wvalid(m0_wvalid), .m0_wready(m0_wready), .m0_bresp(m0_bresp), .m0_bvalid(m0_bvalid), .m0_bready(m0_bready), .m0_araddr(m0_araddr), .m0_arvalid(m0_arvalid), .m0_arready(m0_arready), .m0_rdata(m0_rdata), .m0_rresp(m0_rresp), .m0_rvalid(m0_rvalid), .m0_rready(m0_rready), .m1_awaddr(m1_awaddr), .m1_awvalid(m1_awvalid), .m1_awready(m1_awready), .m1_wdata(m1_wdata), .m1_wstrb(m1_wstrb), .m1_wvalid(m1_wvalid), .m1_wready(m1_wready), .m1_bresp(m1_bresp), .m1_bvalid(m1_bvalid), .m1_bready(m1_bready), .m1_araddr(m1_araddr), .m1_arvalid(m1_arvalid), .m1_arready(m1_arready), .m1_rdata(m1_rdata), .m1_rresp(m1_rresp), .m1_rvalid(m1_rvalid), .m1_rready(m1_rready), .s0_awaddr(s0_awaddr), .s0_awvalid(s0_awvalid), .s0_awready(s0_awready), .s0_wdata(s0_wdata), .s0_wstrb(s0_wstrb), .s0_wvalid(s0_wvalid), .s0_wready(s0_wready), .s0_bresp(s0_bresp), .s0_bvalid(s0_bvalid), .s0_bready(s0_bready), .s0_araddr(s0_araddr), .s0_arvalid(s0_arvalid), .s0_arready(s0_arready), .s0_rdata(s0_rdata), .s0_rresp(s0_rresp), .s0_rvalid(s0_rvalid), .s0_rready(s0_rready), .s1_awaddr(s1_awaddr), .s1_awvalid(s1_awvalid), .s1_awready(s1_awready), .s1_wdata(s1_wdata), .s1_wstrb(s1_wstrb), .s1_wvalid(s1_wvalid), .s1_wready(s1_wready), .s1_bresp(s1_bresp), .s1_bvalid(s1_bvalid), .s1_bready(s1_bready), .s1_araddr(s1_araddr), .s1_arvalid(s1_arvalid), .s1_arready(s1_arready), .s1_rdata(s1_rdata), .s1_rresp(s1_rresp), .s1_rvalid(s1_rvalid), .s1_rready(s1_rready), .s2_awaddr(s2_awaddr), .s2_awvalid(s2_awvalid), .s2_awready(s2_awready), .s2_wdata(s2_wdata), .s2_wstrb(s2_wstrb), .s2_wvalid(s2_wvalid), .s2_wready(s2_wready), .s2_bresp(s2_bresp), .s2_bvalid(s2_bvalid), .s2_bready(s2_bready), .s2_araddr(s2_araddr), .s2_arvalid(s2_arvalid), .s2_arready(s2_arready), .s2_rdata(s2_rdata), .s2_rresp(s2_rresp), .s2_rvalid(s2_rvalid), .s2_rready(s2_rready), .s3_awaddr(s3_awaddr), .s3_awvalid(s3_awvalid), .s3_awready(s3_awready), .s3_wdata(s3_wdata), .s3_wstrb(s3_wstrb), .s3_wvalid(s3_wvalid), .s3_wready(s3_wready), .s3_bresp(s3_bresp), .s3_bvalid(s3_bvalid), .s3_bready(s3_bready), .s3_araddr(s3_araddr), .s3_arvalid(s3_arvalid), .s3_arready(s3_arready), .s3_rdata(s3_rdata), .s3_rresp(s3_rresp), .s3_rvalid(s3_rvalid), .s3_rready(s3_rready));
+    axi_ram_slave #(.MEM_WORDS(4096), .AW_BITS(12)) ram (.clk(clk), .rst_n(rst_n), .s_awaddr(s0_awaddr), .s_awvalid(s0_awvalid), .s_awready(s0_awready), .s_wdata(s0_wdata), .s_wstrb(s0_wstrb), .s_wvalid(s0_wvalid), .s_wready(s0_wready), .s_bresp(s0_bresp), .s_bvalid(s0_bvalid), .s_bready(s0_bready), .s_araddr(s0_araddr), .s_arvalid(s0_arvalid), .s_arready(s0_arready), .s_rdata(s0_rdata), .s_rresp(s0_rresp), .s_rvalid(s0_rvalid), .s_rready(s0_rready));
+    axi_dma dut (.clk(clk), .rst_n(rst_n), .s_awaddr(s1_awaddr), .s_awvalid(s1_awvalid), .s_awready(s1_awready), .s_wdata(s1_wdata), .s_wstrb(s1_wstrb), .s_wvalid(s1_wvalid), .s_wready(s1_wready), .s_bresp(s1_bresp), .s_bvalid(s1_bvalid), .s_bready(s1_bready), .s_araddr(s1_araddr), .s_arvalid(s1_arvalid), .s_arready(s1_arready), .s_rdata(s1_rdata), .s_rresp(s1_rresp), .s_rvalid(s1_rvalid), .s_rready(s1_rready), .m_awaddr(m1_awaddr), .m_awvalid(m1_awvalid), .m_awready(m1_awready), .m_wdata(m1_wdata), .m_wstrb(m1_wstrb), .m_wvalid(m1_wvalid), .m_wready(m1_wready), .m_bresp(m1_bresp), .m_bvalid(m1_bvalid), .m_bready(m1_bready), .m_araddr(m1_araddr), .m_arvalid(m1_arvalid), .m_arready(m1_arready), .m_rdata(m1_rdata), .m_rresp(m1_rresp), .m_rvalid(m1_rvalid), .m_rready(m1_rready),
+        .m_axis_tdata(ax_o_data), .m_axis_tvalid(ax_o_valid), .m_axis_tready(ax_o_ready),
+        .s_axis_tdata(ax_i_data), .s_axis_tvalid(ax_i_valid), .s_axis_tready(ax_i_ready),
+        .done_o(dma_done));
+    axi_timer_slave #(.COUNTER_EN(1)) tmr  (.clk(clk), .rst_n(rst_n), .s_awaddr(s2_awaddr), .s_awvalid(s2_awvalid), .s_awready(s2_awready), .s_wdata(s2_wdata), .s_wstrb(s2_wstrb), .s_wvalid(s2_wvalid), .s_wready(s2_wready), .s_bresp(s2_bresp), .s_bvalid(s2_bvalid), .s_bready(s2_bready), .s_araddr(s2_araddr), .s_arvalid(s2_arvalid), .s_arready(s2_arready), .s_rdata(s2_rdata), .s_rresp(s2_rresp), .s_rvalid(s2_rvalid), .s_rready(s2_rready));
+    axi_timer_slave #(.COUNTER_EN(0)) stub (.clk(clk), .rst_n(rst_n), .s_awaddr(s3_awaddr), .s_awvalid(s3_awvalid), .s_awready(s3_awready), .s_wdata(s3_wdata), .s_wstrb(s3_wstrb), .s_wvalid(s3_wvalid), .s_wready(s3_wready), .s_bresp(s3_bresp), .s_bvalid(s3_bvalid), .s_bready(s3_bready), .s_araddr(s3_araddr), .s_arvalid(s3_arvalid), .s_arready(s3_arready), .s_rdata(s3_rdata), .s_rresp(s3_rresp), .s_rvalid(s3_rvalid), .s_rready(s3_rready));
+    axi_lite_master_bfm bfm0 (.clk(clk), .awaddr(m0_awaddr), .awvalid(m0_awvalid), .awready(m0_awready), .wdata(m0_wdata), .wstrb(m0_wstrb), .wvalid(m0_wvalid), .wready(m0_wready), .bresp(m0_bresp), .bvalid(m0_bvalid), .bready(m0_bready), .araddr(m0_araddr), .arvalid(m0_arvalid), .arready(m0_arready), .rdata(m0_rdata), .rresp(m0_rresp), .rvalid(m0_rvalid), .rready(m0_rready));
+
+    axi_lite_checker #(.NAME("m1-dma")) chk_m1 (.clk(clk), .rst_n(rst_n), .awaddr(m1_awaddr), .awvalid(m1_awvalid), .awready(m1_awready), .wdata(m1_wdata), .wstrb(m1_wstrb), .wvalid(m1_wvalid), .wready(m1_wready), .bresp(m1_bresp), .bvalid(m1_bvalid), .bready(m1_bready), .araddr(m1_araddr), .arvalid(m1_arvalid), .arready(m1_arready), .rdata(m1_rdata), .rresp(m1_rresp), .rvalid(m1_rvalid), .rready(m1_rready));
+    axi_lite_checker #(.NAME("s1-dmareg")) chk_s1 (.clk(clk), .rst_n(rst_n), .awaddr(s1_awaddr), .awvalid(s1_awvalid), .awready(s1_awready), .wdata(s1_wdata), .wstrb(s1_wstrb), .wvalid(s1_wvalid), .wready(s1_wready), .bresp(s1_bresp), .bvalid(s1_bvalid), .bready(s1_bready), .araddr(s1_araddr), .arvalid(s1_arvalid), .arready(s1_arready), .rdata(s1_rdata), .rresp(s1_rresp), .rvalid(s1_rvalid), .rready(s1_rready));
+
+    // ------------------------------------------------------------------
+    // Mo hinh accelerator: bo DROP word dau, cong 0x01010101 vao moi word con lai,
+    // tready / tvalid tre ngau nhien (backpressure ca hai chieu)
+    // ------------------------------------------------------------------
+    integer drop_n = 0, seen = 0;
+    reg        acc_v = 0;  reg [31:0] acc_d = 0;
+    reg        in_rdy = 0;
+    assign ax_o_ready = in_rdy && !acc_v;
+    assign ax_i_valid = acc_v;
+    assign ax_i_data  = acc_d;
+    always @(posedge clk) begin
+        in_rdy <= ($urandom_range(0,3) != 0);
+        if (ax_i_valid && ax_i_ready) acc_v <= 1'b0;
+        if (ax_o_valid && ax_o_ready) begin
+            seen = seen + 1;
+            if (seen > drop_n) begin acc_d <= ax_o_data + 32'h01010101; acc_v <= 1'b1; end
+        end
+    end
+
+    // ------------------------------------------------------------------
+    localparam BASE = 32'h4000_0000;
+    integer npass = 0, nfail = 0, i, ok;
+    reg [31:0] d, st; reg [1:0] r;
+
+    task check(input integer id, input [8*52-1:0] name, input c);
+        begin
+            if (c) begin npass = npass + 1; $display("  D%0d  %-50s PASS", id, name); end
+            else   begin nfail = nfail + 1; $display("  D%0d  %-50s FAIL", id, name); end
+        end
+    endtask
+
+    task wreg(input [7:0] off, input [31:0] v); begin bfm0.write(BASE + off, v, 4'hF, r); end endtask
+    task rreg(input [7:0] off, output [31:0] v); begin bfm0.read(BASE + off, v, r); end endtask
+    task run(input [31:0] src, input [31:0] dst, input [31:0] len, input [31:0] olen, input [1:0] mode);
+        begin
+            wreg(8'h00, src); wreg(8'h04, dst); wreg(8'h08, len); wreg(8'h14, olen);
+            wreg(8'h0C, 32'h1 | (mode << 1));
+            st = 0;
+            while (!st[1]) rreg(8'h10, st);
+        end
+    endtask
+
+    integer cyc;
+    initial begin
+        repeat (3) @(posedge clk); rst_n = 1; @(posedge clk);
+
+        // D1: memcpy 64 word
+        for (i = 0; i < 64; i = i + 1) ram.mem[(32'h400 >> 2) + i] = 32'hC0DE0000 + i * 7;
+        run(32'h400, 32'h800, 256, 0, 2'd0);
+        ok = 1; for (i = 0; i < 64; i = i + 1) if (ram.mem[(32'h800 >> 2) + i] !== 32'hC0DE0000 + i * 7) ok = 0;
+        rreg(8'h0C, d);
+        check(1, "memcpy 64 word, STATUS = DONE, CTRL doc = 2", ok && st[2:0] == 3'b010 && d == 2);
+        rreg(8'h18, d); cyc = d;
+        $display("        memcpy 64 word: CYCLES = %0d (%0d.%0d cycle/word)", cyc, cyc / 64, (cyc * 10 / 64) % 10);
+
+        // Do lai memcpy 64 word, lan nay KHONG polling (cho bang tin hieu done_o)
+        // de thay anh huong cua CPU polling chiem bus
+        wreg(8'h00, 32'h400); wreg(8'h04, 32'h800); wreg(8'h08, 256); wreg(8'h0C, 32'h1);
+        @(posedge clk); while (!dma_done) @(posedge clk);
+        rreg(8'h18, d);
+        $display("        memcpy 64 word, khong polling: CYCLES = %0d (%0d.%0d cycle/word)", d, d / 64, (d * 10 / 64) % 10);
+
+        // D2: threshold, bien 128 / 129
+        ram.mem[(32'h400 >> 2) + 0] = 32'h81_80_7F_00;   // 129,128,127,0
+        ram.mem[(32'h400 >> 2) + 1] = 32'hFF_C8_32_0A;
+        run(32'h400, 32'hA00, 8, 0, 2'd1);
+        check(2, "threshold: >128 -> FF, 128 -> 00", ram.mem[32'hA00 >> 2] === 32'hFF_00_00_00 && ram.mem[(32'hA00 >> 2) + 1] === 32'hFF_FF_00_00);
+
+        // D3: stream qua mo hinh accelerator: vao 32 word, bo 2 word dau, ra 30 word
+        drop_n = 2; seen = 0;
+        for (i = 0; i < 32; i = i + 1) ram.mem[(32'h400 >> 2) + i] = 32'h10203000 + i;
+        run(32'h400, 32'hC00, 128, 120, 2'd2);
+        ok = 1; for (i = 0; i < 30; i = i + 1) if (ram.mem[(32'hC00 >> 2) + i] !== 32'h10203000 + (i + 2) + 32'h01010101) ok = 0;
+        check(3, "stream: 32 vao, 30 ra, backpressure ngau nhien", ok && seen == 32 && !st[2]);
+
+        // D4: LEN = 0 -> xong ngay, khong ghi gi
+        ram.mem[32'hE00 >> 2] = 32'h5A5A5A5A;
+        run(32'h400, 32'hE00, 0, 0, 2'd0);
+        check(4, "LEN = 0: DONE ngay, khong ghi bo nho", ram.mem[32'hE00 >> 2] === 32'h5A5A5A5A && !st[2]);
+
+        // D5: ghi SRC va START lan nua khi dang ban -> bi bo qua
+        for (i = 0; i < 128; i = i + 1) ram.mem[(32'h1000 >> 2) + i] = 32'hAB000000 + i;
+        wreg(8'h00, 32'h1000); wreg(8'h04, 32'h2000); wreg(8'h08, 512);
+        wreg(8'h0C, 32'h1);
+        wreg(8'h00, 32'h400);                 // dang ban: phai bi bo qua
+        wreg(8'h0C, 32'h1);                   // START lan 2: phai bi bo qua
+        rreg(8'h00, d);
+        st = 0; while (!st[1]) rreg(8'h10, st);
+        ok = 1; for (i = 0; i < 128; i = i + 1) if (ram.mem[(32'h2000 >> 2) + i] !== 32'hAB000000 + i) ok = 0;
+        check(5, "Ghi cau hinh / START khi dang ban bi bo qua", ok && d == 32'h1000);
+
+        // D6: dia chi khong ton tai -> ERR, CTRL doc = 3, bus khong treo
+        run(32'h7000_0000, 32'h800, 16, 0, 2'd0);
+        rreg(8'h0C, d);
+        begin : d6 reg [31:0] st_err; st_err = st;
+            run(32'h400, 32'h900, 4, 0, 2'd0);
+            check(6, "SRC sai -> ERR, CTRL = 3, lan sau chay lai OK", st_err[2] && d == 3 && !st[2] && ram.mem[32'h900 >> 2] === ram.mem[32'h400 >> 2]);
+        end
+
+        // D7: CYCLES hop ly (memcpy 64 word o D1)
+        check(7, "CYCLES > 0 va < 20 cycle/word", cyc > 0 && cyc < 20 * 64);
+
+        // D8: khong vi pham giao thuc AXI
+        check(8, "Checker: 0 vi pham tren M1 (DMA) va S1", chk_m1.errors == 0 && chk_s1.errors == 0);
+
+        $display("== Tong: %0d PASS / %0d FAIL ==", npass, nfail);
+        $finish;
+    end
+    initial begin #5000000; $display("!! TIMEOUT"); $finish; end
+endmodule
