@@ -145,6 +145,8 @@ def main():
     ap.add_argument("--pad", type=int, default=1)
     ap.add_argument("--relu", type=int, default=1)
     ap.add_argument("--wide", type=int, default=0)
+    ap.add_argument("--edge", type=int, default=0,
+                    help="1 = anh toan 0, acc = bias quanh bien bao hoa / lam tron (test hau xu ly)")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--out", default="build/vec/case")
     a = ap.parse_args()
@@ -154,6 +156,12 @@ def main():
     assert 3 <= a.h <= 64 and 3 <= a.w <= 64 and a.h * a.w <= 4096
     rng = np.random.default_rng(a.seed)
     X, Wt, bias, M, S = random_case(rng, a.h, a.w, a.wide)
+    if a.edge:
+        X[...] = 0
+        bias = np.array([126, 127, 128, 129, -127, -128, -129, -130,
+                         253, 254, 255, 256, -255, -256, -257, -258])
+        M = np.ones(N, dtype=np.int64)
+        S = np.array([0] * 8 + [1] * 8)
     O = conv_ref(X, Wt, bias, M, S, a.pad, a.relu)
     sin, sout = pack_stream(X, Wt, bias, M, S), pack_out(O)
     os.makedirs(a.out, exist_ok=True)

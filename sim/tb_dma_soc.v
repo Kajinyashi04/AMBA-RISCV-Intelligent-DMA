@@ -13,7 +13,7 @@ module tb_dma_soc;
 
     initial begin
         name[0] = "CPU copy 64 word";            name[1] = "DMA memcpy 64 word";
-        name[2] = "DMA threshold 64 word";       name[3] = "DMA stream (loopback)";
+        name[2] = "DMA threshold 64 word";       name[3] = "DMA stream qua accelerator";
         name[4] = "DMA dia chi sai -> ERR";      name[5] = "CTRL doc kieu cu = 2";
         name[6] = "RAM 128 KB: DMA ghi nua tren";
         for (i = 0; i < 32768; i = i + 1) uut.u_ram.mem[i] = 32'h0;
