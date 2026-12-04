@@ -1,7 +1,7 @@
 `timescale 1ns/1ps
 // =============================================================================
 // axi_ram_slave : RAM on-chip voi giao dien AXI4-Lite slave
-//   - MEM_WORDS word 32-bit (mac dinh 16384 = 64 KB)
+//   - MEM_WORDS word 32-bit (mac dinh 16384 = 64 KB; soc_top dung 32768 = 128 KB)
 //   - Ghi theo byte (wstrb), AW va W co the den cung luc hoac lech nhau
 //   - Doc tre 1 cycle sau handshake AR
 //   - bresp / rresp luon OKAY (2'b00)

@@ -1,5 +1,5 @@
 /* Test DMA tren SoC that: CPU lap trinh DMA qua bus, so sanh voi CPU tu copy.
- * Ket qua: RES[0..5] = 1 PASS / 2 FAIL, PERF[0..3] = so cycle, DONE = 0xC0FFEE */
+ * Ket qua: RES[0..6] = 1 PASS / 2 FAIL, PERF[0..3] = so cycle, DONE = 0xC0FFEE */
 #include <stdint.h>
 
 #define REG(a)      (*(volatile uint32_t *)(a))
@@ -11,6 +11,9 @@
 #define DMA_OUTLEN  REG(0x40000014)
 #define DMA_CYCLES  REG(0x40000018)
 #define TIMER       REG(0x50000000)
+#define ACC_CTRL    REG(0x60000000)
+#define ACC_STATUS  REG(0x60000004)
+#define ACC_SHAPE   REG(0x60000008)
 
 #define DMA_START   1u
 #define MODE(m)     ((uint32_t)(m) << 1)
@@ -70,10 +73,18 @@ void main(void) {
     for (int i = 0; i < N; i++) if (DST_T[i] != thresh(SRC[i])) ok_t = 0;
     RES[2] = ok_t ? 1 : 2;
 
-    /* Stream: trong soc_top dang loopback nen ket qua = memcpy */
-    st = dma_run(0x2000, 0x6000, N * 4, N * 4, M_STREAM);
-    int ok_s = !(st & ST_ERR);
-    for (int i = 0; i < N; i++) if (DST_S[i] != SRC[i]) ok_s = 0;
+    /* Stream qua accelerator: conv 3x3 "identity" (W[tap 4][r][r] = 1, bias 0, M = 1,
+     * S = 0) tren anh 3x3x16 khong padding -> 1 diem ra = pixel giua = SRC[16..19] */
+    volatile uint32_t *sb = (volatile uint32_t *)0x7000;
+    for (int i = 0; i < 576; i++) sb[i] = 0;
+    for (int r = 0; r < 16; r++) { int b = 4 * 256 + r * 16 + r; sb[b >> 2] |= 1u << (8 * (b & 3)); }
+    for (int i = 0; i < 16; i++) { sb[576 + i] = 0; sb[592 + i] = 1; }
+    for (int i = 0; i < 36; i++) sb[608 + i] = SRC[i];
+    ACC_SHAPE = 3 | (3 << 8);
+    ACC_CTRL  = 1;                                       /* START, SRC_PIO = 0 */
+    st = dma_run(0x7000, 0x6000, 644 * 4, 16, M_STREAM);
+    int ok_s = !(st & ST_ERR) && (ACC_STATUS & 2);
+    for (int i = 0; i < 4; i++) if (DST_S[i] != SRC[16 + i]) ok_s = 0;
     RES[3] = ok_s ? 1 : 2;
 
     /* Dia chi sai -> ERR, roi chay lai binh thuong */
@@ -83,6 +94,16 @@ void main(void) {
     /* Thanh ghi CTRL doc kieu cu (firmware cu: while (DMA_CTRL != 2)) */
     dma_run(0x2000, 0x6000, 16, 0, M_MEMCPY);
     RES[5] = (DMA_CTRL == 2) ? 1 : 2;
+
+    /* RAM 128 KB: DMA ghi vao nua tren (0x1F000), CPU doc lai; 0x1FFFC khong duoc
+     * de len 0x0FFFC (neu decode/RAM con 64 KB thi hai dia chi nay trung nhau) */
+    volatile uint32_t *hi = (volatile uint32_t *)0x1F000;
+    REG(0x0FFFC) = 0x11111111;
+    REG(0x1FFFC) = 0x22222222;
+    st = dma_run(0x2000, 0x1F000, N * 4, 0, M_MEMCPY);
+    int ok_h = !(st & ST_ERR) && REG(0x0FFFC) == 0x11111111 && REG(0x1FFFC) == 0x22222222;
+    for (int i = 0; i < N; i++) if (hi[i] != SRC[i]) ok_h = 0;
+    RES[6] = ok_h ? 1 : 2;
 
     PERF[0] = t1 - t0;      /* CPU copy N word, tinh ca vong lap */
     PERF[1] = t2 - t1;      /* DMA: cau hinh + chay + polling, nhin tu CPU */

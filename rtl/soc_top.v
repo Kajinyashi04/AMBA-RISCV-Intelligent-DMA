@@ -2,11 +2,12 @@
 // =============================================================================
 // soc_top : chi con day noi, khong chua logic
 //   CPU -> core_axi_bridge -> M0 ┐
-//   axi_dma (master)       -> M1 ┤ axi_lite_interconnect ├ S0 RAM 64 KB   0x0000_0000
+//   axi_dma (master)       -> M1 ┤ axi_lite_interconnect ├ S0 RAM 128 KB  0x0000_0000
 //                                                       ├ S1 axi_dma     0x4000_0000
 //                                                       ├ S2 Timer       0x5000_0000
-//                                                       └ S3 Accel (stub)0x6000_0000
-//   Cong stream cua DMA tam noi vong (loopback) cho toi khi co conv accelerator.
+//                                                       └ S3 axi_accel   0x6000_0000
+//   Cong stream cua DMA noi voi accelerator: DMA m_axis -> accel (anh vao),
+//   accel m_axis -> DMA s_axis (ket qua). Dung o DMA MODE = 2 va CTRL.SRC_PIO = 0.
 // =============================================================================
 module soc_top (
     input  wire clk,
@@ -50,16 +51,17 @@ module soc_top (
     wire [1:0]  s2_bresp, s2_rresp;
     wire s2_awvalid, s2_awready, s2_wvalid, s2_wready, s2_bvalid, s2_bready;
     wire s2_arvalid, s2_arready, s2_rvalid, s2_rready;
-    // S3: accelerator (stub)
+    // S3: accelerator
     wire [31:0] s3_awaddr, s3_wdata, s3_araddr, s3_rdata;
     wire [3:0]  s3_wstrb;
     wire [1:0]  s3_bresp, s3_rresp;
     wire s3_awvalid, s3_awready, s3_wvalid, s3_wready, s3_bvalid, s3_bready;
     wire s3_arvalid, s3_arready, s3_rvalid, s3_rready;
 
-    // Stream DMA <-> accelerator (tam loopback)
-    wire [31:0] axis_tdata;
-    wire        axis_tvalid, axis_tready;
+    // Stream DMA <-> accelerator
+    wire [31:0] d2a_tdata, a2d_tdata;          // DMA -> accel (anh vao), accel -> DMA (ket qua)
+    wire        d2a_tvalid, d2a_tready, a2d_tvalid, a2d_tready;
+    wire        accel_done;
 
     // ------------------------------------------------------------------
     // CPU + bridge
@@ -90,7 +92,7 @@ module soc_top (
     );
 
     // ------------------------------------------------------------------
-    // DMA: master o M1, thanh ghi o S1, stream tam loopback
+    // DMA: master o M1, thanh ghi o S1, stream noi voi accelerator
     // ------------------------------------------------------------------
     axi_dma u_dma (
         .clk(clk), .rst_n(rst_n),
@@ -104,8 +106,8 @@ module soc_top (
         .m_bresp(m1_bresp), .m_bvalid(m1_bvalid), .m_bready(m1_bready),
         .m_araddr(m1_araddr), .m_arvalid(m1_arvalid), .m_arready(m1_arready),
         .m_rdata(m1_rdata), .m_rresp(m1_rresp), .m_rvalid(m1_rvalid), .m_rready(m1_rready),
-        .m_axis_tdata(axis_tdata), .m_axis_tvalid(axis_tvalid), .m_axis_tready(axis_tready),
-        .s_axis_tdata(axis_tdata), .s_axis_tvalid(axis_tvalid), .s_axis_tready(axis_tready),
+        .m_axis_tdata(d2a_tdata), .m_axis_tvalid(d2a_tvalid), .m_axis_tready(d2a_tready),
+        .s_axis_tdata(a2d_tdata), .s_axis_tvalid(a2d_tvalid), .s_axis_tready(a2d_tready),
         .done_o(debug_done)
     );
 
@@ -149,7 +151,7 @@ module soc_top (
     // ------------------------------------------------------------------
     // Slaves
     // ------------------------------------------------------------------
-    axi_ram_slave #(.MEM_WORDS(16384), .AW_BITS(14)) u_ram (
+    axi_ram_slave #(.MEM_WORDS(32768), .AW_BITS(15)) u_ram (
         .clk(clk), .rst_n(rst_n),
         .s_awaddr(s0_awaddr), .s_awvalid(s0_awvalid), .s_awready(s0_awready),
         .s_wdata(s0_wdata), .s_wstrb(s0_wstrb), .s_wvalid(s0_wvalid), .s_wready(s0_wready),
@@ -167,13 +169,17 @@ module soc_top (
         .s_rdata(s2_rdata), .s_rresp(s2_rresp), .s_rvalid(s2_rvalid), .s_rready(s2_rready)
     );
 
-    axi_timer_slave #(.COUNTER_EN(0)) u_accel_stub (
+    // Accelerator conv 3x3 tren mang 16x16 PE (rtl/accel)
+    axi_accel u_accel (
         .clk(clk), .rst_n(rst_n),
         .s_awaddr(s3_awaddr), .s_awvalid(s3_awvalid), .s_awready(s3_awready),
         .s_wdata(s3_wdata), .s_wstrb(s3_wstrb), .s_wvalid(s3_wvalid), .s_wready(s3_wready),
         .s_bresp(s3_bresp), .s_bvalid(s3_bvalid), .s_bready(s3_bready),
         .s_araddr(s3_araddr), .s_arvalid(s3_arvalid), .s_arready(s3_arready),
-        .s_rdata(s3_rdata), .s_rresp(s3_rresp), .s_rvalid(s3_rvalid), .s_rready(s3_rready)
+        .s_rdata(s3_rdata), .s_rresp(s3_rresp), .s_rvalid(s3_rvalid), .s_rready(s3_rready),
+        .s_axis_tdata(d2a_tdata), .s_axis_tvalid(d2a_tvalid), .s_axis_tready(d2a_tready),
+        .m_axis_tdata(a2d_tdata), .m_axis_tvalid(a2d_tvalid), .m_axis_tready(a2d_tready),
+        .done_o(accel_done)
     );
 
 endmodule
