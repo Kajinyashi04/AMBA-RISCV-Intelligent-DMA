@@ -2,7 +2,7 @@
 // =============================================================================
 // soc_top : chi con day noi, khong chua logic
 //   CPU -> core_axi_bridge -> M0 ┐
-//   axi_dma (master)       -> M1 ┤ axi_lite_interconnect ├ S0 RAM 64 KB   0x0000_0000
+//   axi_dma (master)       -> M1 ┤ axi_lite_interconnect ├ S0 RAM 128 KB  0x0000_0000
 //                                                       ├ S1 axi_dma     0x4000_0000
 //                                                       ├ S2 Timer       0x5000_0000
 //                                                       └ S3 Accel (stub)0x6000_0000
@@ -149,7 +149,7 @@ module soc_top (
     // ------------------------------------------------------------------
     // Slaves
     // ------------------------------------------------------------------
-    axi_ram_slave #(.MEM_WORDS(16384), .AW_BITS(14)) u_ram (
+    axi_ram_slave #(.MEM_WORDS(32768), .AW_BITS(15)) u_ram (
         .clk(clk), .rst_n(rst_n),
         .s_awaddr(s0_awaddr), .s_awvalid(s0_awvalid), .s_awready(s0_awready),
         .s_wdata(s0_wdata), .s_wstrb(s0_wstrb), .s_wvalid(s0_wvalid), .s_wready(s0_wready),

@@ -1,5 +1,5 @@
 /* Test DMA tren SoC that: CPU lap trinh DMA qua bus, so sanh voi CPU tu copy.
- * Ket qua: RES[0..5] = 1 PASS / 2 FAIL, PERF[0..3] = so cycle, DONE = 0xC0FFEE */
+ * Ket qua: RES[0..6] = 1 PASS / 2 FAIL, PERF[0..3] = so cycle, DONE = 0xC0FFEE */
 #include <stdint.h>
 
 #define REG(a)      (*(volatile uint32_t *)(a))
@@ -83,6 +83,16 @@ void main(void) {
     /* Thanh ghi CTRL doc kieu cu (firmware cu: while (DMA_CTRL != 2)) */
     dma_run(0x2000, 0x6000, 16, 0, M_MEMCPY);
     RES[5] = (DMA_CTRL == 2) ? 1 : 2;
+
+    /* RAM 128 KB: DMA ghi vao nua tren (0x1F000), CPU doc lai; 0x1FFFC khong duoc
+     * de len 0x0FFFC (neu decode/RAM con 64 KB thi hai dia chi nay trung nhau) */
+    volatile uint32_t *hi = (volatile uint32_t *)0x1F000;
+    REG(0x0FFFC) = 0x11111111;
+    REG(0x1FFFC) = 0x22222222;
+    st = dma_run(0x2000, 0x1F000, N * 4, 0, M_MEMCPY);
+    int ok_h = !(st & ST_ERR) && REG(0x0FFFC) == 0x11111111 && REG(0x1FFFC) == 0x22222222;
+    for (int i = 0; i < N; i++) if (hi[i] != SRC[i]) ok_h = 0;
+    RES[6] = ok_h ? 1 : 2;
 
     PERF[0] = t1 - t0;      /* CPU copy N word, tinh ca vong lap */
     PERF[1] = t2 - t1;      /* DMA: cau hinh + chay + polling, nhin tu CPU */

@@ -65,7 +65,7 @@ module axi_lite_interconnect (
     // ------------------------------------------------------------------
     function [2:0] decode(input [31:0] a);
         begin
-            if      (a[31:16] == 16'h0000)  decode = 3'd0;
+            if      (a[31:17] == 15'h0000)  decode = 3'd0;
             else if (a[31:12] == 20'h40000) decode = 3'd1;
             else if (a[31:12] == 20'h50000) decode = 3'd2;
             else if (a[31:12] == 20'h60000) decode = 3'd3;
