@@ -2,18 +2,17 @@
 // =============================================================================
 // soc_top : chi con day noi, khong chua logic
 //   CPU -> core_axi_bridge -> M0 ┐
-//   (DMA, T3)              -> M1 ┤ axi_lite_interconnect ├ S0 RAM 64 KB   0x0000_0000
-//                                                       ├ S1 DMA (stub)  0x4000_0000
+//   axi_dma (master)       -> M1 ┤ axi_lite_interconnect ├ S0 RAM 64 KB   0x0000_0000
+//                                                       ├ S1 axi_dma     0x4000_0000
 //                                                       ├ S2 Timer       0x5000_0000
 //                                                       └ S3 Accel (stub)0x6000_0000
-//   Tam thoi: M1 tat (valid = 0) cho toi khi viet lai DMA o T3, nen test DMA cu
-//   (VP_DMA_01 / tb_soc.v) khong chay duoc o phien ban nay.
+//   Cong stream cua DMA tam noi vong (loopback) cho toi khi co conv accelerator.
 // =============================================================================
 module soc_top (
     input  wire clk,
     input  wire rst_n,
     output wire bus_err,      // 1 = co transaction tra loi (DECERR); dinh toi khi reset
-    output wire debug_done    // giu port cho board/tb cu; = 0 toi khi co DMA moi
+    output wire debug_done    // = DMA STATUS.DONE
 );
 
     // Cong native cua core
@@ -27,7 +26,7 @@ module soc_top (
     wire [1:0]  m0_bresp, m0_rresp;
     wire m0_awvalid, m0_awready, m0_wvalid, m0_wready, m0_bvalid, m0_bready;
     wire m0_arvalid, m0_arready, m0_rvalid, m0_rready;
-    // M1: DMA (tam tat)
+    // M1: DMA
     wire [31:0] m1_awaddr, m1_wdata, m1_araddr, m1_rdata;
     wire [3:0]  m1_wstrb;
     wire [1:0]  m1_bresp, m1_rresp;
@@ -39,7 +38,7 @@ module soc_top (
     wire [1:0]  s0_bresp, s0_rresp;
     wire s0_awvalid, s0_awready, s0_wvalid, s0_wready, s0_bvalid, s0_bready;
     wire s0_arvalid, s0_arready, s0_rvalid, s0_rready;
-    // S1: thanh ghi DMA (stub)
+    // S1: thanh ghi DMA
     wire [31:0] s1_awaddr, s1_wdata, s1_araddr, s1_rdata;
     wire [3:0]  s1_wstrb;
     wire [1:0]  s1_bresp, s1_rresp;
@@ -58,7 +57,9 @@ module soc_top (
     wire s3_awvalid, s3_awready, s3_wvalid, s3_wready, s3_bvalid, s3_bready;
     wire s3_arvalid, s3_arready, s3_rvalid, s3_rready;
 
-    assign debug_done = 1'b0;
+    // Stream DMA <-> accelerator (tam loopback)
+    wire [31:0] axis_tdata;
+    wire        axis_tvalid, axis_tready;
 
     // ------------------------------------------------------------------
     // CPU + bridge
@@ -89,13 +90,24 @@ module soc_top (
     );
 
     // ------------------------------------------------------------------
-    // M1: DMA chua co -> khong bao gio xin bus
+    // DMA: master o M1, thanh ghi o S1, stream tam loopback
     // ------------------------------------------------------------------
-    assign m1_awaddr = 32'h0;  assign m1_awvalid = 1'b0;
-    assign m1_wdata  = 32'h0;  assign m1_wstrb  = 4'h0;  assign m1_wvalid = 1'b0;
-    assign m1_bready = 1'b1;
-    assign m1_araddr = 32'h0;  assign m1_arvalid = 1'b0;
-    assign m1_rready = 1'b1;
+    axi_dma u_dma (
+        .clk(clk), .rst_n(rst_n),
+        .s_awaddr(s1_awaddr), .s_awvalid(s1_awvalid), .s_awready(s1_awready),
+        .s_wdata(s1_wdata), .s_wstrb(s1_wstrb), .s_wvalid(s1_wvalid), .s_wready(s1_wready),
+        .s_bresp(s1_bresp), .s_bvalid(s1_bvalid), .s_bready(s1_bready),
+        .s_araddr(s1_araddr), .s_arvalid(s1_arvalid), .s_arready(s1_arready),
+        .s_rdata(s1_rdata), .s_rresp(s1_rresp), .s_rvalid(s1_rvalid), .s_rready(s1_rready),
+        .m_awaddr(m1_awaddr), .m_awvalid(m1_awvalid), .m_awready(m1_awready),
+        .m_wdata(m1_wdata), .m_wstrb(m1_wstrb), .m_wvalid(m1_wvalid), .m_wready(m1_wready),
+        .m_bresp(m1_bresp), .m_bvalid(m1_bvalid), .m_bready(m1_bready),
+        .m_araddr(m1_araddr), .m_arvalid(m1_arvalid), .m_arready(m1_arready),
+        .m_rdata(m1_rdata), .m_rresp(m1_rresp), .m_rvalid(m1_rvalid), .m_rready(m1_rready),
+        .m_axis_tdata(axis_tdata), .m_axis_tvalid(axis_tvalid), .m_axis_tready(axis_tready),
+        .s_axis_tdata(axis_tdata), .s_axis_tvalid(axis_tvalid), .s_axis_tready(axis_tready),
+        .done_o(debug_done)
+    );
 
     // ------------------------------------------------------------------
     // Interconnect
@@ -144,15 +156,6 @@ module soc_top (
         .s_bresp(s0_bresp), .s_bvalid(s0_bvalid), .s_bready(s0_bready),
         .s_araddr(s0_araddr), .s_arvalid(s0_arvalid), .s_arready(s0_arready),
         .s_rdata(s0_rdata), .s_rresp(s0_rresp), .s_rvalid(s0_rvalid), .s_rready(s0_rready)
-    );
-
-    axi_timer_slave #(.COUNTER_EN(0)) u_dma_stub (
-        .clk(clk), .rst_n(rst_n),
-        .s_awaddr(s1_awaddr), .s_awvalid(s1_awvalid), .s_awready(s1_awready),
-        .s_wdata(s1_wdata), .s_wstrb(s1_wstrb), .s_wvalid(s1_wvalid), .s_wready(s1_wready),
-        .s_bresp(s1_bresp), .s_bvalid(s1_bvalid), .s_bready(s1_bready),
-        .s_araddr(s1_araddr), .s_arvalid(s1_arvalid), .s_arready(s1_arready),
-        .s_rdata(s1_rdata), .s_rresp(s1_rresp), .s_rvalid(s1_rvalid), .s_rready(s1_rready)
     );
 
     axi_timer_slave #(.COUNTER_EN(1)) u_timer (

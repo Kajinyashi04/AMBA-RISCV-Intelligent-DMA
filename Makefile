@@ -15,13 +15,11 @@ FW_BIN  = $(DIR_SW)/firmware.bin
 FW_HEX  = $(DIR_SW)/firmware.hex
 
 RTL_SRC = $(DIR_RTL)/soc_top.v \
-          $(DIR_RTL)/core/my_riscv_core.v \
-          $(DIR_RTL)/core/alu.v \
-          $(DIR_RTL)/core/reg_file.v \
-          $(DIR_RTL)/core/decoder.v \
-          $(DIR_RTL)/core/control_unit.v \
-          $(DIR_RTL)/bus/bus_arbiter.v \
-          $(DIR_RTL)/dma/dma_controller.v
+          $(wildcard $(DIR_RTL)/core/*.v) \
+          $(wildcard $(DIR_RTL)/bus/*.v) \
+          $(wildcard $(DIR_RTL)/mem/*.v) \
+          $(wildcard $(DIR_RTL)/periph/*.v) \
+          $(wildcard $(DIR_RTL)/dma/*.v)
 
 TB_SRC  = $(DIR_SIM)/tb_soc.v
 SIM_OUT = $(DIR_SIM)/soc_sim
@@ -43,6 +41,9 @@ sim: fw
 
 wave:
 	cd $(DIR_SIM) && $(GTKWAVE) soc_wave.vcd &
+
+regress:
+	sh $(DIR_SIM)/run_regression.sh
 
 clean:
 	rm -f $(DIR_SW)/*.elf $(DIR_SW)/*.bin $(DIR_SW)/*.hex
