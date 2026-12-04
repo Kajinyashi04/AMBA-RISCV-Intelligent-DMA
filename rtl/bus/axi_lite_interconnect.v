@@ -1,0 +1,217 @@
+`timescale 1ns/1ps
+// =============================================================================
+// axi_lite_interconnect : 2 master x 4 slave, AXI4-Lite, shared bus
+//   - Moi thoi diem chi mot transaction (mot master noi voi mot slave)
+//   - Round-robin giua M0 va M1, giu grant toi khi xong B (ghi) hoac R (doc)
+//   - Giai ma dia chi chot vao sel o trang thai IDLE
+//       S0 RAM     0x0000_0000 - 0x0000_FFFF   addr[31:16] == 0
+//       S1 DMA     0x4000_0000 - 0x4000_0FFF   addr[31:12] == 20'h40000
+//       S2 Timer   0x5000_0000 - 0x5000_0FFF   addr[31:12] == 20'h50000
+//       S3 Accel   0x6000_0000 - 0x6000_0FFF   addr[31:12] == 20'h60000
+//       con lai -> default slave noi bo, tra DECERR (2'b11), rdata = 0
+//   - Moi transaction ton them 1 cycle o IDLE de chon master/slave
+// =============================================================================
+module axi_lite_interconnect (
+    input  wire        clk,
+    input  wire        rst_n,
+    // ---- M0 (noi toi master) ----
+    input  wire [31:0] m0_awaddr,  input  wire m0_awvalid, output wire m0_awready,
+    input  wire [31:0] m0_wdata,   input  wire [3:0] m0_wstrb, input wire m0_wvalid, output wire m0_wready,
+    output wire [1:0]  m0_bresp,   output wire m0_bvalid,  input  wire m0_bready,
+    input  wire [31:0] m0_araddr,  input  wire m0_arvalid, output wire m0_arready,
+    output wire [31:0] m0_rdata,   output wire [1:0] m0_rresp, output wire m0_rvalid, input wire m0_rready,
+    // ---- M1 (noi toi master) ----
+    input  wire [31:0] m1_awaddr,  input  wire m1_awvalid, output wire m1_awready,
+    input  wire [31:0] m1_wdata,   input  wire [3:0] m1_wstrb, input wire m1_wvalid, output wire m1_wready,
+    output wire [1:0]  m1_bresp,   output wire m1_bvalid,  input  wire m1_bready,
+    input  wire [31:0] m1_araddr,  input  wire m1_arvalid, output wire m1_arready,
+    output wire [31:0] m1_rdata,   output wire [1:0] m1_rresp, output wire m1_rvalid, input wire m1_rready,
+    // ---- S0 (noi toi slave) ----
+    output wire [31:0] s0_awaddr,  output wire s0_awvalid, input  wire s0_awready,
+    output wire [31:0] s0_wdata,   output wire [3:0] s0_wstrb, output wire s0_wvalid, input wire s0_wready,
+    input  wire [1:0]  s0_bresp,   input  wire s0_bvalid,  output wire s0_bready,
+    output wire [31:0] s0_araddr,  output wire s0_arvalid, input  wire s0_arready,
+    input  wire [31:0] s0_rdata,   input  wire [1:0] s0_rresp, input wire s0_rvalid, output wire s0_rready,
+    // ---- S1 (noi toi slave) ----
+    output wire [31:0] s1_awaddr,  output wire s1_awvalid, input  wire s1_awready,
+    output wire [31:0] s1_wdata,   output wire [3:0] s1_wstrb, output wire s1_wvalid, input wire s1_wready,
+    input  wire [1:0]  s1_bresp,   input  wire s1_bvalid,  output wire s1_bready,
+    output wire [31:0] s1_araddr,  output wire s1_arvalid, input  wire s1_arready,
+    input  wire [31:0] s1_rdata,   input  wire [1:0] s1_rresp, input wire s1_rvalid, output wire s1_rready,
+    // ---- S2 (noi toi slave) ----
+    output wire [31:0] s2_awaddr,  output wire s2_awvalid, input  wire s2_awready,
+    output wire [31:0] s2_wdata,   output wire [3:0] s2_wstrb, output wire s2_wvalid, input wire s2_wready,
+    input  wire [1:0]  s2_bresp,   input  wire s2_bvalid,  output wire s2_bready,
+    output wire [31:0] s2_araddr,  output wire s2_arvalid, input  wire s2_arready,
+    input  wire [31:0] s2_rdata,   input  wire [1:0] s2_rresp, input wire s2_rvalid, output wire s2_rready,
+    // ---- S3 (noi toi slave) ----
+    output wire [31:0] s3_awaddr,  output wire s3_awvalid, input  wire s3_awready,
+    output wire [31:0] s3_wdata,   output wire [3:0] s3_wstrb, output wire s3_wvalid, input wire s3_wready,
+    input  wire [1:0]  s3_bresp,   input  wire s3_bvalid,  output wire s3_bready,
+    output wire [31:0] s3_araddr,  output wire s3_arvalid, input  wire s3_arready,
+    input  wire [31:0] s3_rdata,   input  wire [1:0] s3_rresp, input wire s3_rvalid, output wire s3_rready
+);
+
+    localparam ST_IDLE = 2'd0, ST_WR = 2'd1, ST_RD = 2'd2;
+    localparam SEL_DEF = 3'd4;
+
+    reg [1:0] state;
+    reg       grant;        // 0 = M0, 1 = M1
+    reg       last_grant;   // master duoc cap o transaction truoc
+    reg [2:0] sel;          // 0..3 = S0..S3, 4 = default slave
+
+    // ------------------------------------------------------------------
+    // Giai ma dia chi
+    // ------------------------------------------------------------------
+    function [2:0] decode(input [31:0] a);
+        begin
+            if      (a[31:16] == 16'h0000)  decode = 3'd0;
+            else if (a[31:12] == 20'h40000) decode = 3'd1;
+            else if (a[31:12] == 20'h50000) decode = 3'd2;
+            else if (a[31:12] == 20'h60000) decode = 3'd3;
+            else                            decode = SEL_DEF;
+        end
+    endfunction
+
+    // ------------------------------------------------------------------
+    // Trong IDLE: chon master (round-robin), chon ghi/doc, giai ma
+    // ------------------------------------------------------------------
+    wire req0 = m0_awvalid | m0_arvalid;
+    wire req1 = m1_awvalid | m1_arvalid;
+    wire pick = (req0 && req1) ? ~last_grant : req1;      // master duoc chon
+    wire pick_wr = pick ? m1_awvalid : m0_awvalid;        // uu tien ghi
+    wire [31:0] pick_addr = pick_wr ? (pick ? m1_awaddr : m0_awaddr)
+                                    : (pick ? m1_araddr : m0_araddr);
+
+    // ------------------------------------------------------------------
+    // Tin hieu cua master dang giu grant
+    // ------------------------------------------------------------------
+    wire in_wr = (state == ST_WR);
+    wire in_rd = (state == ST_RD);
+
+    wire [31:0] g_awaddr = grant ? m1_awaddr : m0_awaddr;
+    wire [31:0] g_wdata  = grant ? m1_wdata  : m0_wdata;
+    wire [3:0]  g_wstrb  = grant ? m1_wstrb  : m0_wstrb;
+    wire [31:0] g_araddr = grant ? m1_araddr : m0_araddr;
+    wire g_awvalid = in_wr && (grant ? m1_awvalid : m0_awvalid);
+    wire g_wvalid  = in_wr && (grant ? m1_wvalid  : m0_wvalid);
+    wire g_bready  = in_wr && (grant ? m1_bready  : m0_bready);
+    wire g_arvalid = in_rd && (grant ? m1_arvalid : m0_arvalid);
+    wire g_rready  = in_rd && (grant ? m1_rready  : m0_rready);
+
+    // Dia chi / du lieu phat chung, valid chi toi slave sel
+    assign s0_awaddr = g_awaddr;  assign s0_wdata = g_wdata;  assign s0_wstrb = g_wstrb;  assign s0_araddr = g_araddr;
+    assign s0_awvalid = g_awvalid && (sel == 3'd0);
+    assign s0_wvalid  = g_wvalid  && (sel == 3'd0);
+    assign s0_bready  = g_bready  && (sel == 3'd0);
+    assign s0_arvalid = g_arvalid && (sel == 3'd0);
+    assign s0_rready  = g_rready  && (sel == 3'd0);
+    assign s1_awaddr = g_awaddr;  assign s1_wdata = g_wdata;  assign s1_wstrb = g_wstrb;  assign s1_araddr = g_araddr;
+    assign s1_awvalid = g_awvalid && (sel == 3'd1);
+    assign s1_wvalid  = g_wvalid  && (sel == 3'd1);
+    assign s1_bready  = g_bready  && (sel == 3'd1);
+    assign s1_arvalid = g_arvalid && (sel == 3'd1);
+    assign s1_rready  = g_rready  && (sel == 3'd1);
+    assign s2_awaddr = g_awaddr;  assign s2_wdata = g_wdata;  assign s2_wstrb = g_wstrb;  assign s2_araddr = g_araddr;
+    assign s2_awvalid = g_awvalid && (sel == 3'd2);
+    assign s2_wvalid  = g_wvalid  && (sel == 3'd2);
+    assign s2_bready  = g_bready  && (sel == 3'd2);
+    assign s2_arvalid = g_arvalid && (sel == 3'd2);
+    assign s2_rready  = g_rready  && (sel == 3'd2);
+    assign s3_awaddr = g_awaddr;  assign s3_wdata = g_wdata;  assign s3_wstrb = g_wstrb;  assign s3_araddr = g_araddr;
+    assign s3_awvalid = g_awvalid && (sel == 3'd3);
+    assign s3_wvalid  = g_wvalid  && (sel == 3'd3);
+    assign s3_bready  = g_bready  && (sel == 3'd3);
+    assign s3_arvalid = g_arvalid && (sel == 3'd3);
+    assign s3_rready  = g_rready  && (sel == 3'd3);
+
+    // ------------------------------------------------------------------
+    // Default slave (sel = 4): nhan AW + W roi tra B DECERR, nhan AR roi tra R DECERR
+    // ------------------------------------------------------------------
+    reg def_aw_got, def_w_got, def_bvalid, def_rvalid;
+    wire def_awready = !def_aw_got && !def_bvalid;
+    wire def_wready  = !def_w_got  && !def_bvalid;
+    wire def_arready = !def_rvalid;
+    wire def_sel     = (sel == SEL_DEF);
+    wire def_aw_hs   = def_sel && g_awvalid && def_awready;
+    wire def_w_hs    = def_sel && g_wvalid  && def_wready;
+
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            def_aw_got <= 1'b0; def_w_got <= 1'b0; def_bvalid <= 1'b0; def_rvalid <= 1'b0;
+        end else begin
+            if ((def_aw_got || def_aw_hs) && (def_w_got || def_w_hs) && !def_bvalid) begin
+                def_aw_got <= 1'b0; def_w_got <= 1'b0; def_bvalid <= 1'b1;
+            end else begin
+                if (def_aw_hs) def_aw_got <= 1'b1;
+                if (def_w_hs)  def_w_got  <= 1'b1;
+                if (def_sel && def_bvalid && g_bready) def_bvalid <= 1'b0;
+            end
+            if (def_sel && g_arvalid && def_arready)    def_rvalid <= 1'b1;
+            else if (def_sel && def_rvalid && g_rready) def_rvalid <= 1'b0;
+        end
+    end
+
+    // ------------------------------------------------------------------
+    // Mux phan hoi tu slave sel
+    // ------------------------------------------------------------------
+    reg        r_awready, r_wready, r_bvalid, r_arready, r_rvalid;
+    reg [1:0]  r_bresp, r_rresp;
+    reg [31:0] r_rdata;
+    always @(*) begin
+        case (sel)
+            3'd0: begin r_awready = s0_awready; r_wready = s0_wready; r_bvalid = s0_bvalid; r_bresp = s0_bresp;
+                        r_arready = s0_arready; r_rvalid = s0_rvalid; r_rdata = s0_rdata; r_rresp = s0_rresp; end
+            3'd1: begin r_awready = s1_awready; r_wready = s1_wready; r_bvalid = s1_bvalid; r_bresp = s1_bresp;
+                        r_arready = s1_arready; r_rvalid = s1_rvalid; r_rdata = s1_rdata; r_rresp = s1_rresp; end
+            3'd2: begin r_awready = s2_awready; r_wready = s2_wready; r_bvalid = s2_bvalid; r_bresp = s2_bresp;
+                        r_arready = s2_arready; r_rvalid = s2_rvalid; r_rdata = s2_rdata; r_rresp = s2_rresp; end
+            3'd3: begin r_awready = s3_awready; r_wready = s3_wready; r_bvalid = s3_bvalid; r_bresp = s3_bresp;
+                        r_arready = s3_arready; r_rvalid = s3_rvalid; r_rdata = s3_rdata; r_rresp = s3_rresp; end
+            default: begin r_awready = def_awready; r_wready = def_wready; r_bvalid = def_bvalid; r_bresp = 2'b11;
+                        r_arready = def_arready; r_rvalid = def_rvalid; r_rdata = 32'h0; r_rresp = 2'b11; end
+        endcase
+    end
+
+    // Ve master: ready/valid chi toi master giu grant VA chi trong dung trang thai.
+    // (RAM de awready = 1 khi ranh; neu khong chan o IDLE, master se tuong da handshake.)
+    assign m0_awready = in_wr && !grant && r_awready;
+    assign m0_wready  = in_wr && !grant && r_wready;
+    assign m0_bvalid  = in_wr && !grant && r_bvalid;
+    assign m0_arready = in_rd && !grant && r_arready;
+    assign m0_rvalid  = in_rd && !grant && r_rvalid;
+    assign m1_awready = in_wr &&  grant && r_awready;
+    assign m1_wready  = in_wr &&  grant && r_wready;
+    assign m1_bvalid  = in_wr &&  grant && r_bvalid;
+    assign m1_arready = in_rd &&  grant && r_arready;
+    assign m1_rvalid  = in_rd &&  grant && r_rvalid;
+    assign m0_bresp = r_bresp;  assign m0_rresp = r_rresp;  assign m0_rdata = r_rdata;
+    assign m1_bresp = r_bresp;  assign m1_rresp = r_rresp;  assign m1_rdata = r_rdata;
+
+    // ------------------------------------------------------------------
+    // FSM
+    // ------------------------------------------------------------------
+    wire b_done = in_wr && r_bvalid && g_bready;
+    wire r_done = in_rd && r_rvalid && g_rready;
+
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            state      <= ST_IDLE;
+            grant      <= 1'b0;
+            last_grant <= 1'b1;     // de M0 duoc uu tien o lan dau
+            sel        <= 3'd0;
+        end else begin
+            case (state)
+                ST_IDLE: if (req0 || req1) begin
+                    grant <= pick;
+                    sel   <= decode(pick_addr);
+                    state <= pick_wr ? ST_WR : ST_RD;
+                end
+                ST_WR: if (b_done) begin state <= ST_IDLE; last_grant <= grant; end
+                ST_RD: if (r_done) begin state <= ST_IDLE; last_grant <= grant; end
+                default: state <= ST_IDLE;
+            endcase
+        end
+    end
+
+endmodule
