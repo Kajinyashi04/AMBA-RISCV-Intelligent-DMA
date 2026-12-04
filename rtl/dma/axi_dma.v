@@ -151,12 +151,14 @@ module axi_dma (
     end
 
     // ------------------------------------------------------------------
-    // Engine: reader -> rd_buf -> (stream hoac noi bo) -> wr_buf -> writer
+    // Engine: reader -> (stream: FIFO 2 word rq0/rq1 -> m_axis) / (noi bo: wr_buf) -> writer
     // ------------------------------------------------------------------
     reg [31:0] rd_addr, wr_addr;
     reg [29:0] rd_left, wr_left;        // so word con lai
-    reg        rd_buf_v, wr_buf_v;
-    reg [31:0] rd_buf,   wr_buf;
+    reg        wr_buf_v;
+    reg [31:0] wr_buf;
+    reg [31:0] rq0, rq1;                // FIFO doc 2 word (stream), rq0 = dau
+    reg [1:0]  rq_cnt;
 
     function [31:0] thresh(input [31:0] d);
         thresh = { (d[31:24] > 8'd128) ? 8'hFF : 8'h00,
@@ -166,19 +168,25 @@ module axi_dma (
     endfunction
 
     wire is_stream = (mode == MODE_STREAM);
+    wire b_ok_s;                         // = b_ok (khai bao truoc vi dung o s_axis_tready)
 
-    // Stream ra: rd_buf -> m_axis (chi o MODE stream)
-    assign m_axis_tdata  = rd_buf;
-    assign m_axis_tvalid = busy && is_stream && rd_buf_v;
+    // Stream ra: FIFO doc -> m_axis (chi o MODE stream). 2 word de doc word sau
+    // trong luc accelerator nhan word truoc, khong phai cho.
+    assign m_axis_tdata  = rq0;
+    assign m_axis_tvalid = busy && is_stream && (rq_cnt != 2'd0);
     wire   axis_out_hs   = m_axis_tvalid && m_axis_tready;
     // Stream vao: s_axis -> wr_buf
-    assign s_axis_tready = busy && is_stream && !wr_buf_v;
+    assign s_axis_tready = busy && is_stream && (!wr_buf_v || b_ok_s);   // nhan luon khi B vua xong
     wire   axis_in_hs    = s_axis_tvalid && s_axis_tready;
-    // Noi bo (memcpy / threshold): rd_buf -> wr_buf
-    wire   int_move      = busy && !is_stream && rd_buf_v && !wr_buf_v;
+    // memcpy / threshold: du lieu doc ghi thang vao wr_buf (qua thresh neu can),
+    // khong qua rd_buf, nen sau R co the chuyen ngay sang ghi
 
     // ------------------------------------------------------------------
-    // Cong master: moi luc mot transaction, writer uu tien
+    // Cong master: moi luc mot transaction, writer uu tien.
+    //   Khi mot transaction ket thuc (B hoac R ve), transaction tiep theo duoc
+    //   chon ngay o canh clock do (khong qua M_IDLE), dua tren trang thai bo dem
+    //   SAU canh clock. Cung voi interconnect noi thang o IDLE, moi transaction
+    //   chi con 2 cycle (handshake dia chi + phan hoi).
     // ------------------------------------------------------------------
     localparam M_IDLE = 3'd0, M_AR = 3'd1, M_R = 3'd2, M_WR = 3'd3, M_B = 3'd4;
     reg [2:0] mst;
@@ -194,11 +202,31 @@ module axi_dma (
     assign m_arvalid = (mst == M_AR);
     assign m_rready  = (mst == M_R);
 
+    // Ket thuc transaction o canh clock nay
+    wire b_end = (mst == M_B) && m_bvalid;
+    wire r_end = (mst == M_R) && m_rvalid;
+    wire b_ok  = b_end && (m_bresp == 2'b00);
+    assign b_ok_s = b_ok;
+    wire r_ok  = r_end && (m_rresp == 2'b00);
+    wire x_err = (b_end && m_bresp != 2'b00) || (r_end && m_rresp != 2'b00);
+
+    // Trang thai bo dem / bo dem word sau canh clock nay
+    wire [29:0] wr_left_n = wr_left - (b_ok ? 30'd1 : 30'd0);
+    wire [29:0] rd_left_n = rd_left - (r_ok ? 30'd1 : 30'd0);
+    wire wr_v_n = is_stream ? ((wr_buf_v && !b_ok) || axis_in_hs)
+                            : ((wr_buf_v && !b_ok) || r_ok);
+    wire [1:0] rq_cnt_n = rq_cnt + ((r_ok && is_stream) ? 2'd1 : 2'd0) - (axis_out_hs ? 2'd1 : 2'd0);
+    wire rd_room_n = is_stream ? (rq_cnt_n != 2'd2) : !wr_v_n;   // cho chua word doc tiep
+
+    wire go_wr = wr_v_n && (wr_left_n != 30'd0);
+    wire go_rd = !go_wr && rd_room_n && (rd_left_n != 30'd0);
+    wire [2:0] mst_next = go_wr ? M_WR : go_rd ? M_AR : M_IDLE;
+
     wire aw_left = aw_pend && !m_awready;
     wire w_left  = w_pend  && !m_wready;
 
-    // Xong khi da ghi du va da gui het du lieu doc (khong con gi treo trong rd_buf)
-    wire all_done = (wr_left == 30'd0) && (rd_left == 30'd0) && !rd_buf_v;
+    // Xong khi da ghi du va da gui het du lieu doc (khong con gi treo trong FIFO doc)
+    wire all_done = (wr_left == 30'd0) && (rd_left == 30'd0) && (rq_cnt == 2'd0);
 
     assign done_o = done;
 
@@ -207,7 +235,7 @@ module axi_dma (
             mode <= MODE_MEMCPY; busy <= 1'b0; done <= 1'b0; err <= 1'b0;
             reg_cycles <= 32'h0;
             rd_addr <= 32'h0; wr_addr <= 32'h0; rd_left <= 30'h0; wr_left <= 30'h0;
-            rd_buf_v <= 1'b0; wr_buf_v <= 1'b0; rd_buf <= 32'h0; wr_buf <= 32'h0;
+            wr_buf_v <= 1'b0; wr_buf <= 32'h0; rq0 <= 32'h0; rq1 <= 32'h0; rq_cnt <= 2'd0;
             mst <= M_IDLE; aw_pend <= 1'b0; w_pend <= 1'b0;
         end else if (start) begin
             mode       <= cur_data[2:1];
@@ -219,30 +247,46 @@ module axi_dma (
             wr_addr    <= {reg_dst[31:2], 2'b00};
             rd_left    <= reg_len[31:2];
             wr_left    <= (cur_data[2:1] == MODE_STREAM) ? reg_out_len[31:2] : reg_len[31:2];
-            rd_buf_v   <= 1'b0;
+            rq_cnt     <= 2'd0;
             wr_buf_v   <= 1'b0;
             mst        <= M_IDLE;
         end else if (busy) begin
             reg_cycles <= reg_cycles + 32'd1;
 
-            // --- chuyen du lieu giua hai bo dem ---
-            if (int_move) begin
-                wr_buf   <= (mode == MODE_THRESH) ? thresh(rd_buf) : rd_buf;
-                wr_buf_v <= 1'b1;
-                rd_buf_v <= 1'b0;
+            // --- FIFO doc (stream) ---
+            rq_cnt <= rq_cnt_n;
+            if (axis_out_hs) rq0 <= rq1;                                   // day len
+            if (r_ok && is_stream) begin
+                if (rq_cnt == 2'd0 || (rq_cnt == 2'd1 && axis_out_hs)) rq0 <= m_rdata;
+                else                                                    rq1 <= m_rdata;
             end
-            if (axis_out_hs) rd_buf_v <= 1'b0;
+            // --- stream ---
             if (axis_in_hs) begin wr_buf <= s_axis_tdata; wr_buf_v <= 1'b1; end
+
+            // --- ket thuc transaction ---
+            if (b_ok) begin
+                wr_buf_v <= axis_in_hs;          // stream: word moi tu s_axis vao dung luc B xong
+                wr_left  <= wr_left_n;
+                wr_addr  <= wr_addr + 32'd4;
+            end
+            if (r_ok) begin
+                if (is_stream) begin
+                end else begin
+                    wr_buf <= (mode == MODE_THRESH) ? thresh(m_rdata) : m_rdata;
+                    wr_buf_v <= 1'b1;
+                end
+                rd_left <= rd_left_n;
+                rd_addr <= rd_addr + 32'd4;
+            end
 
             // --- cong master ---
             case (mst)
                 M_IDLE: begin
                     if (all_done) begin
                         busy <= 1'b0; done <= 1'b1;
-                    end else if (wr_buf_v && wr_left != 30'd0) begin
-                        mst <= M_WR; aw_pend <= 1'b1; w_pend <= 1'b1;
-                    end else if (!rd_buf_v && rd_left != 30'd0) begin
-                        mst <= M_AR;
+                    end else begin
+                        mst <= mst_next;
+                        if (go_wr) begin aw_pend <= 1'b1; w_pend <= 1'b1; end
                     end
                 end
                 M_WR: begin
@@ -250,26 +294,13 @@ module axi_dma (
                     w_pend  <= w_left;
                     if (!aw_left && !w_left) mst <= M_B;
                 end
-                M_B: if (m_bvalid) begin
-                    mst <= M_IDLE;
-                    if (m_bresp != 2'b00) begin
-                        busy <= 1'b0; done <= 1'b1; err <= 1'b1;
-                    end else begin
-                        wr_buf_v <= 1'b0;
-                        wr_left  <= wr_left - 30'd1;
-                        wr_addr  <= wr_addr + 32'd4;
-                    end
-                end
                 M_AR: if (m_arready) mst <= M_R;
-                M_R: if (m_rvalid) begin
-                    mst <= M_IDLE;
-                    if (m_rresp != 2'b00) begin
-                        busy <= 1'b0; done <= 1'b1; err <= 1'b1;
+                M_B, M_R: if (b_end || r_end) begin
+                    if (x_err) begin
+                        busy <= 1'b0; done <= 1'b1; err <= 1'b1; mst <= M_IDLE;
                     end else begin
-                        rd_buf   <= m_rdata;
-                        rd_buf_v <= 1'b1;
-                        rd_left  <= rd_left - 30'd1;
-                        rd_addr  <= rd_addr + 32'd4;
+                        mst <= mst_next;
+                        if (go_wr) begin aw_pend <= 1'b1; w_pend <= 1'b1; end
                     end
                 end
                 default: mst <= M_IDLE;

@@ -47,22 +47,30 @@ module tb_axi_dma;
     axi_lite_checker #(.NAME("s1-dmareg")) chk_s1 (.clk(clk), .rst_n(rst_n), .awaddr(s1_awaddr), .awvalid(s1_awvalid), .awready(s1_awready), .wdata(s1_wdata), .wstrb(s1_wstrb), .wvalid(s1_wvalid), .wready(s1_wready), .bresp(s1_bresp), .bvalid(s1_bvalid), .bready(s1_bready), .araddr(s1_araddr), .arvalid(s1_arvalid), .arready(s1_arready), .rdata(s1_rdata), .rresp(s1_rresp), .rvalid(s1_rvalid), .rready(s1_rready));
 
     // ------------------------------------------------------------------
-    // Mo hinh accelerator: bo DROP word dau, cong 0x01010101 vao moi word con lai,
-    // tready / tvalid tre ngau nhien (backpressure ca hai chieu)
+    // Mo hinh accelerator: bo DROP word dau, cong 0x01010101 vao moi word con lai.
+    // Hang doi ket qua 4 word (giong FIFO ra cua accelerator that) de ket qua co the
+    // cho san trong luc DMA dang ghi; tready / tvalid ngau nhien ca hai chieu.
     // ------------------------------------------------------------------
-    integer drop_n = 0, seen = 0;
-    reg        acc_v = 0;  reg [31:0] acc_d = 0;
-    reg        in_rdy = 0;
-    assign ax_o_ready = in_rdy && !acc_v;
-    assign ax_i_valid = acc_v;
-    assign ax_i_data  = acc_d;
-    always @(posedge clk) begin
-        in_rdy <= ($urandom_range(0,3) != 0);
-        if (ax_i_valid && ax_i_ready) acc_v <= 1'b0;
+    integer drop_n = 0, seen = 0, p_in = 75, p_out = 67;
+    reg [31:0] aq [0:3];
+    integer    aq_wp = 0, aq_rp = 0, aq_n = 0;
+    reg        in_rdy = 0, out_en = 0;
+    assign ax_o_ready = in_rdy && (aq_n < 4);
+    assign ax_i_valid = out_en && (aq_n > 0);
+    assign ax_i_data  = aq[aq_rp];
+    always @(posedge clk) begin : acc_model
+        integer push, pop;
+        push = 0; pop = 0;
+        if (ax_i_valid && ax_i_ready) pop = 1;
         if (ax_o_valid && ax_o_ready) begin
             seen = seen + 1;
-            if (seen > drop_n) begin acc_d <= ax_o_data + 32'h01010101; acc_v <= 1'b1; end
+            if (seen > drop_n) begin aq[aq_wp] <= ax_o_data + 32'h01010101; push = 1; end
         end
+        aq_wp = (aq_wp + push) % 4;
+        aq_rp = (aq_rp + pop) % 4;
+        aq_n  = aq_n + push - pop;
+        in_rdy <= ($urandom_range(0,99) < p_in);
+        out_en <= ($urandom_range(0,99) < p_out);
     end
 
     // ------------------------------------------------------------------
@@ -143,6 +151,25 @@ module tb_axi_dma;
         begin : d6 reg [31:0] st_err; st_err = st;
             run(32'h400, 32'h900, 4, 0, 2'd0);
             check(6, "SRC sai -> ERR, CTRL = 3, lan sau chay lai OK", st_err[2] && d == 3 && !st[2] && ram.mem[32'h900 >> 2] === ram.mem[32'h400 >> 2]);
+        end
+
+        // D9: stream dai 512 word, nhieu muc backpressure: phu cac goc cua FIFO doc 2 word
+        //     (day + rut cung cycle) va nhan s_axis dung luc B xong
+        begin : d9
+            integer k, pass9, pi;
+            pass9 = 1;
+            for (pi = 0; pi < 3; pi = pi + 1) begin
+                p_in = (pi == 0) ? 50 : (pi == 1) ? 90 : 30;
+                p_out = (pi == 0) ? 50 : (pi == 1) ? 30 : 90;
+                drop_n = 0; seen = 0;
+                for (k = 0; k < 512; k = k + 1) ram.mem[(32'h1400 >> 2) + k] = 32'h5A000000 + k * 7 + pi;
+                run(32'h1400, 32'h2400, 2048, 2048, 2'd2);
+                for (k = 0; k < 512; k = k + 1)
+                    if (ram.mem[(32'h2400 >> 2) + k] !== 32'h5A000000 + k * 7 + pi + 32'h01010101) pass9 = 0;
+                if (seen != 512 || st[2]) pass9 = 0;
+            end
+            p_in = 75; p_out = 67;
+            check(9, "stream 3 x 512 word, backpressure 30..90%", pass9);
         end
 
         // D7: CYCLES hop ly (memcpy 64 word o D1)
