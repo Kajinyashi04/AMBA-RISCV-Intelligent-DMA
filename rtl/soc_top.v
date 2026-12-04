@@ -1,81 +1,68 @@
 `timescale 1ns/1ps
-
+// =============================================================================
+// soc_top : chi con day noi, khong chua logic
+//   CPU -> core_axi_bridge -> M0 ┐
+//   (DMA, T3)              -> M1 ┤ axi_lite_interconnect ├ S0 RAM 64 KB   0x0000_0000
+//                                                       ├ S1 DMA (stub)  0x4000_0000
+//                                                       ├ S2 Timer       0x5000_0000
+//                                                       └ S3 Accel (stub)0x6000_0000
+//   Tam thoi: M1 tat (valid = 0) cho toi khi viet lai DMA o T3, nen test DMA cu
+//   (VP_DMA_01 / tb_soc.v) khong chay duoc o phien ban nay.
+// =============================================================================
 module soc_top (
-    input wire clk,
-    input wire rst_n,
-    
-    output wire debug_done
+    input  wire clk,
+    input  wire rst_n,
+    output wire bus_err,      // 1 = co transaction tra loi (DECERR); dinh toi khi reset
+    output wire debug_done    // giu port cho board/tb cu; = 0 toi khi co DMA moi
 );
 
-    
-    // Nhóm dây CPU (Master 0)
-    wire [31:0] cpu_addr;
-    wire        cpu_valid;
-    wire [3:0]  cpu_wstrb;      
-    wire        cpu_we;         
-    assign cpu_we = |cpu_wstrb; 
-    wire [31:0] cpu_wdata;
-    wire [31:0] cpu_rdata;
-    wire        cpu_ready;
+    // Cong native cua core
+    wire        cpu_valid, cpu_ready;
+    wire [31:0] cpu_addr, cpu_wdata, cpu_rdata;
+    wire [3:0]  cpu_wstrb;
 
-    // Nhóm dây DMA Master (Master 1)
-    wire [31:0] dma_m_addr;        
-    wire        dma_m_valid;
-    wire        dma_m_we;
-    wire [31:0] dma_m_wdata;
-    wire [31:0] dma_m_rdata;
-    wire        dma_m_ready;
+    // M0: CPU qua bridge
+    wire [31:0] m0_awaddr, m0_wdata, m0_araddr, m0_rdata;
+    wire [3:0]  m0_wstrb;
+    wire [1:0]  m0_bresp, m0_rresp;
+    wire m0_awvalid, m0_awready, m0_wvalid, m0_wready, m0_bvalid, m0_bready;
+    wire m0_arvalid, m0_arready, m0_rvalid, m0_rready;
+    // M1: DMA (tam tat)
+    wire [31:0] m1_awaddr, m1_wdata, m1_araddr, m1_rdata;
+    wire [3:0]  m1_wstrb;
+    wire [1:0]  m1_bresp, m1_rresp;
+    wire m1_awvalid, m1_awready, m1_wvalid, m1_wready, m1_bvalid, m1_bready;
+    wire m1_arvalid, m1_arready, m1_rvalid, m1_rready;
+    // S0: RAM
+    wire [31:0] s0_awaddr, s0_wdata, s0_araddr, s0_rdata;
+    wire [3:0]  s0_wstrb;
+    wire [1:0]  s0_bresp, s0_rresp;
+    wire s0_awvalid, s0_awready, s0_wvalid, s0_wready, s0_bvalid, s0_bready;
+    wire s0_arvalid, s0_arready, s0_rvalid, s0_rready;
+    // S1: thanh ghi DMA (stub)
+    wire [31:0] s1_awaddr, s1_wdata, s1_araddr, s1_rdata;
+    wire [3:0]  s1_wstrb;
+    wire [1:0]  s1_bresp, s1_rresp;
+    wire s1_awvalid, s1_awready, s1_wvalid, s1_wready, s1_bvalid, s1_bready;
+    wire s1_arvalid, s1_arready, s1_rvalid, s1_rready;
+    // S2: timer
+    wire [31:0] s2_awaddr, s2_wdata, s2_araddr, s2_rdata;
+    wire [3:0]  s2_wstrb;
+    wire [1:0]  s2_bresp, s2_rresp;
+    wire s2_awvalid, s2_awready, s2_wvalid, s2_wready, s2_bvalid, s2_bready;
+    wire s2_arvalid, s2_arready, s2_rvalid, s2_rready;
+    // S3: accelerator (stub)
+    wire [31:0] s3_awaddr, s3_wdata, s3_araddr, s3_rdata;
+    wire [3:0]  s3_wstrb;
+    wire [1:0]  s3_bresp, s3_rresp;
+    wire s3_awvalid, s3_awready, s3_wvalid, s3_wready, s3_bvalid, s3_bready;
+    wire s3_arvalid, s3_arready, s3_rvalid, s3_rready;
 
-    // Dây nội bộ để tách biệt Đọc/Ghi của DMA
-    wire [31:0] dma_m_addr_read;
-    wire [31:0] dma_m_addr_write;
-    wire        dma_m_valid_read;
-    wire        dma_m_valid_write;
+    assign debug_done = 1'b0;
 
-    // Nhóm dây RAM (Slave 0)
-    wire [31:0] ram_addr;
-    wire        ram_valid;
-    wire        ram_we;
-    wire [3:0]  ram_wstrb;
-    wire [31:0] ram_wdata;
-    wire [31:0] ram_rdata;
-    wire        ram_ready;
-
-    // Nhóm dây DMA Config (Slave 1)
-    wire [31:0] dma_s_addr;
-    wire        dma_s_valid;
-    wire        dma_s_we;
-    wire [3:0]  dma_s_wstrb;
-    wire [31:0] dma_s_wdata;
-    wire [31:0] dma_s_rdata;
-    wire [31:0] dma_cfg_rdata;
-    wire        dma_s_ready;
-    
-    // Phân xử địa chỉ DMA: Chọn Write Address nếu đang ghi, ngược lại chọn Read Address
-    assign dma_m_addr  = dma_m_valid_write ? dma_m_addr_write : dma_m_addr_read;
-    assign dma_m_valid = dma_m_valid_read | dma_m_valid_write;
-    assign dma_m_we    = dma_m_valid_write;
-
-    // Phản hồi ready cho Slave 1 (DMA Config)
-    reg s1_ready_reg;
-    always @(posedge clk or negedge rst_n) begin
-        if (!rst_n) s1_ready_reg <= 1'b0;
-        else s1_ready_reg <= dma_s_valid;
-    end
-    assign dma_s_ready = s1_ready_reg;
-
-    // Tín hiệu debug báo hoàn thành (DMA Status = 2)
-    assign debug_done = (dma_cfg_rdata == 32'h2);
-
-    reg [31:0] cycle_cnt;
-    always @(posedge clk or negedge rst_n) begin
-	    if (!rst_n) cycle_cnt <= 32'd0;
-	    else 	cycle_cnt <= cycle_cnt + 31'd1;
-    end
-    wire sel_cnt = (dma_s_addr[31:28] == 4'h5);
-    assign dma_s_rdata = sel_cnt ? cycle_cnt : dma_cfg_rdata;
-
-
+    // ------------------------------------------------------------------
+    // CPU + bridge
+    // ------------------------------------------------------------------
     my_riscv_core #(
         .PROGADDR_RESET(32'h0000_0000)
     ) cpu (
@@ -85,53 +72,105 @@ module soc_top (
         .mem_ready(cpu_ready),
         .mem_addr (cpu_addr),
         .mem_wdata(cpu_wdata),
-        .mem_wstrb(cpu_wstrb), 
+        .mem_wstrb(cpu_wstrb),
         .mem_rdata(cpu_rdata)
     );
 
-    // Bus Arbiter
-    bus_arbiter arbiter (
+    core_axi_bridge u_bridge (
         .clk(clk), .rst_n(rst_n),
-        .m0_addr(cpu_addr), .m0_valid(cpu_valid), .m0_we(cpu_we), .m0_wstrb(cpu_wstrb), .m0_wdata(cpu_wdata), .m0_rdata(cpu_rdata), .m0_ready(cpu_ready),
-        .m1_addr(dma_m_addr), .m1_valid(dma_m_valid), .m1_we(dma_m_we), .m1_wstrb({4{dma_m_we}}) ,.m1_wdata(dma_m_wdata), .m1_rdata(dma_m_rdata), .m1_ready(dma_m_ready),
-        .s0_addr(ram_addr), .s0_valid(ram_valid), .s0_we(ram_we), .s0_wstrb(ram_wstrb), .s0_wdata(ram_wdata), .s0_rdata(ram_rdata), .s0_ready(ram_ready),
-        .s1_addr(dma_s_addr), .s1_valid(dma_s_valid), .s1_we(dma_s_we), .s1_wstrb(dma_s_wstrb), .s1_wdata(dma_s_wdata), .s1_rdata(dma_s_rdata), .s1_ready(dma_s_ready)
+        .mem_valid(cpu_valid), .mem_ready(cpu_ready), .mem_addr(cpu_addr),
+        .mem_wdata(cpu_wdata), .mem_wstrb(cpu_wstrb), .mem_rdata(cpu_rdata),
+        .m_awaddr(m0_awaddr), .m_awvalid(m0_awvalid), .m_awready(m0_awready),
+        .m_wdata(m0_wdata), .m_wstrb(m0_wstrb), .m_wvalid(m0_wvalid), .m_wready(m0_wready),
+        .m_bresp(m0_bresp), .m_bvalid(m0_bvalid), .m_bready(m0_bready),
+        .m_araddr(m0_araddr), .m_arvalid(m0_arvalid), .m_arready(m0_arready),
+        .m_rdata(m0_rdata), .m_rresp(m0_rresp), .m_rvalid(m0_rvalid), .m_rready(m0_rready),
+        .bus_err(bus_err)
     );
 
-    // Intelligent DMA
-    dma_controller dma_inst (
+    // ------------------------------------------------------------------
+    // M1: DMA chua co -> khong bao gio xin bus
+    // ------------------------------------------------------------------
+    assign m1_awaddr = 32'h0;  assign m1_awvalid = 1'b0;
+    assign m1_wdata  = 32'h0;  assign m1_wstrb  = 4'h0;  assign m1_wvalid = 1'b0;
+    assign m1_bready = 1'b1;
+    assign m1_araddr = 32'h0;  assign m1_arvalid = 1'b0;
+    assign m1_rready = 1'b1;
+
+    // ------------------------------------------------------------------
+    // Interconnect
+    // ------------------------------------------------------------------
+    axi_lite_interconnect u_ic (
         .clk(clk), .rst_n(rst_n),
-        // Slave (Cấu hình)
-        .s_axi_awaddr(dma_s_addr), .s_axi_awvalid(dma_s_valid && dma_s_we && !sel_cnt), .s_axi_awready(), 
-        .s_axi_wdata(dma_s_wdata), .s_axi_wvalid(dma_s_valid && dma_s_we && !sel_cnt), .s_axi_wready(),
-        .s_axi_rdata(dma_cfg_rdata), .s_axi_araddr(dma_s_addr),
-        // Master (Thực thi)
-        .m_axi_araddr(dma_m_addr_read), .m_axi_arvalid(dma_m_valid_read), .m_axi_arready(dma_m_ready), .m_axi_rdata(dma_m_rdata),
-        .m_axi_awaddr(dma_m_addr_write), .m_axi_awvalid(dma_m_valid_write), .m_axi_awready(dma_m_ready), .m_axi_wdata(dma_m_wdata), .m_axi_wvalid(dma_m_valid_write)
+        .m0_awaddr(m0_awaddr), .m0_awvalid(m0_awvalid), .m0_awready(m0_awready),
+        .m0_wdata(m0_wdata), .m0_wstrb(m0_wstrb), .m0_wvalid(m0_wvalid), .m0_wready(m0_wready),
+        .m0_bresp(m0_bresp), .m0_bvalid(m0_bvalid), .m0_bready(m0_bready),
+        .m0_araddr(m0_araddr), .m0_arvalid(m0_arvalid), .m0_arready(m0_arready),
+        .m0_rdata(m0_rdata), .m0_rresp(m0_rresp), .m0_rvalid(m0_rvalid), .m0_rready(m0_rready),
+        .m1_awaddr(m1_awaddr), .m1_awvalid(m1_awvalid), .m1_awready(m1_awready),
+        .m1_wdata(m1_wdata), .m1_wstrb(m1_wstrb), .m1_wvalid(m1_wvalid), .m1_wready(m1_wready),
+        .m1_bresp(m1_bresp), .m1_bvalid(m1_bvalid), .m1_bready(m1_bready),
+        .m1_araddr(m1_araddr), .m1_arvalid(m1_arvalid), .m1_arready(m1_arready),
+        .m1_rdata(m1_rdata), .m1_rresp(m1_rresp), .m1_rvalid(m1_rvalid), .m1_rready(m1_rready),
+        .s0_awaddr(s0_awaddr), .s0_awvalid(s0_awvalid), .s0_awready(s0_awready),
+        .s0_wdata(s0_wdata), .s0_wstrb(s0_wstrb), .s0_wvalid(s0_wvalid), .s0_wready(s0_wready),
+        .s0_bresp(s0_bresp), .s0_bvalid(s0_bvalid), .s0_bready(s0_bready),
+        .s0_araddr(s0_araddr), .s0_arvalid(s0_arvalid), .s0_arready(s0_arready),
+        .s0_rdata(s0_rdata), .s0_rresp(s0_rresp), .s0_rvalid(s0_rvalid), .s0_rready(s0_rready),
+        .s1_awaddr(s1_awaddr), .s1_awvalid(s1_awvalid), .s1_awready(s1_awready),
+        .s1_wdata(s1_wdata), .s1_wstrb(s1_wstrb), .s1_wvalid(s1_wvalid), .s1_wready(s1_wready),
+        .s1_bresp(s1_bresp), .s1_bvalid(s1_bvalid), .s1_bready(s1_bready),
+        .s1_araddr(s1_araddr), .s1_arvalid(s1_arvalid), .s1_arready(s1_arready),
+        .s1_rdata(s1_rdata), .s1_rresp(s1_rresp), .s1_rvalid(s1_rvalid), .s1_rready(s1_rready),
+        .s2_awaddr(s2_awaddr), .s2_awvalid(s2_awvalid), .s2_awready(s2_awready),
+        .s2_wdata(s2_wdata), .s2_wstrb(s2_wstrb), .s2_wvalid(s2_wvalid), .s2_wready(s2_wready),
+        .s2_bresp(s2_bresp), .s2_bvalid(s2_bvalid), .s2_bready(s2_bready),
+        .s2_araddr(s2_araddr), .s2_arvalid(s2_arvalid), .s2_arready(s2_arready),
+        .s2_rdata(s2_rdata), .s2_rresp(s2_rresp), .s2_rvalid(s2_rvalid), .s2_rready(s2_rready),
+        .s3_awaddr(s3_awaddr), .s3_awvalid(s3_awvalid), .s3_awready(s3_awready),
+        .s3_wdata(s3_wdata), .s3_wstrb(s3_wstrb), .s3_wvalid(s3_wvalid), .s3_wready(s3_wready),
+        .s3_bresp(s3_bresp), .s3_bvalid(s3_bvalid), .s3_bready(s3_bready),
+        .s3_araddr(s3_araddr), .s3_arvalid(s3_arvalid), .s3_arready(s3_arready),
+        .s3_rdata(s3_rdata), .s3_rresp(s3_rresp), .s3_rvalid(s3_rvalid), .s3_rready(s3_rready)
     );
 
-    // On-chip RAM (SRAM)
-    reg [31:0] sram_memory [0:16383]; 
-    reg [31:0] ram_rdata_reg;
-    reg        ram_ready_reg;
+    // ------------------------------------------------------------------
+    // Slaves
+    // ------------------------------------------------------------------
+    axi_ram_slave #(.MEM_WORDS(16384), .AW_BITS(14)) u_ram (
+        .clk(clk), .rst_n(rst_n),
+        .s_awaddr(s0_awaddr), .s_awvalid(s0_awvalid), .s_awready(s0_awready),
+        .s_wdata(s0_wdata), .s_wstrb(s0_wstrb), .s_wvalid(s0_wvalid), .s_wready(s0_wready),
+        .s_bresp(s0_bresp), .s_bvalid(s0_bvalid), .s_bready(s0_bready),
+        .s_araddr(s0_araddr), .s_arvalid(s0_arvalid), .s_arready(s0_arready),
+        .s_rdata(s0_rdata), .s_rresp(s0_rresp), .s_rvalid(s0_rvalid), .s_rready(s0_rready)
+    );
 
+    axi_timer_slave #(.COUNTER_EN(0)) u_dma_stub (
+        .clk(clk), .rst_n(rst_n),
+        .s_awaddr(s1_awaddr), .s_awvalid(s1_awvalid), .s_awready(s1_awready),
+        .s_wdata(s1_wdata), .s_wstrb(s1_wstrb), .s_wvalid(s1_wvalid), .s_wready(s1_wready),
+        .s_bresp(s1_bresp), .s_bvalid(s1_bvalid), .s_bready(s1_bready),
+        .s_araddr(s1_araddr), .s_arvalid(s1_arvalid), .s_arready(s1_arready),
+        .s_rdata(s1_rdata), .s_rresp(s1_rresp), .s_rvalid(s1_rvalid), .s_rready(s1_rready)
+    );
 
-    always @(posedge clk) begin
-        if (ram_valid) begin
-			if (ram_we) begin
-				if (ram_wstrb[0]) sram_memory[ram_addr[15:2]] [7:0]  <= ram_wdata[7:0];
-				if (ram_wstrb[1]) sram_memory[ram_addr[15:2]] [15:8]  <= ram_wdata[15:8];
-				if (ram_wstrb[2]) sram_memory[ram_addr[15:2]] [23:16]  <= ram_wdata[23:16];
-			if (ram_wstrb[3]) sram_memory[ram_addr[15:2]][31:24]  <= ram_wdata[31:24];
-		end else ram_rdata_reg <= sram_memory[ram_addr[15:2]];
+    axi_timer_slave #(.COUNTER_EN(1)) u_timer (
+        .clk(clk), .rst_n(rst_n),
+        .s_awaddr(s2_awaddr), .s_awvalid(s2_awvalid), .s_awready(s2_awready),
+        .s_wdata(s2_wdata), .s_wstrb(s2_wstrb), .s_wvalid(s2_wvalid), .s_wready(s2_wready),
+        .s_bresp(s2_bresp), .s_bvalid(s2_bvalid), .s_bready(s2_bready),
+        .s_araddr(s2_araddr), .s_arvalid(s2_arvalid), .s_arready(s2_arready),
+        .s_rdata(s2_rdata), .s_rresp(s2_rresp), .s_rvalid(s2_rvalid), .s_rready(s2_rready)
+    );
 
-            ram_ready_reg <= 1'b1;
-        end else begin
-            ram_ready_reg <= 1'b0;
-        end
-    end
-    
-    assign ram_rdata = ram_rdata_reg;
-    assign ram_ready = ram_ready_reg;
+    axi_timer_slave #(.COUNTER_EN(0)) u_accel_stub (
+        .clk(clk), .rst_n(rst_n),
+        .s_awaddr(s3_awaddr), .s_awvalid(s3_awvalid), .s_awready(s3_awready),
+        .s_wdata(s3_wdata), .s_wstrb(s3_wstrb), .s_wvalid(s3_wvalid), .s_wready(s3_wready),
+        .s_bresp(s3_bresp), .s_bvalid(s3_bvalid), .s_bready(s3_bready),
+        .s_araddr(s3_araddr), .s_arvalid(s3_arvalid), .s_arready(s3_arready),
+        .s_rdata(s3_rdata), .s_rresp(s3_rresp), .s_rvalid(s3_rvalid), .s_rready(s3_rready)
+    );
 
 endmodule
