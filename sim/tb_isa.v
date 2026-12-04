@@ -26,7 +26,7 @@ module tb_isa;
         name[10]="SB/LB/LBU";          name[11]="SH/LH/LHU";
         name[12]="Cycle counter";      name[13]="C: fib(10) de quy";
         name[14]="C: dot int8";
-        for (i = 0; i < 16384; i = i + 1) uut.u_ram.mem[i] = 32'h0;
+        for (i = 0; i < 32768; i = i + 1) uut.u_ram.mem[i] = 32'h0;
         $readmemh("sw_test/isa_test.hex", uut.u_ram.mem);
         #20 rst_n = 1;
         cyc = 0;
