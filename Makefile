@@ -19,7 +19,8 @@ RTL_SRC = $(DIR_RTL)/soc_top.v \
           $(wildcard $(DIR_RTL)/bus/*.v) \
           $(wildcard $(DIR_RTL)/mem/*.v) \
           $(wildcard $(DIR_RTL)/periph/*.v) \
-          $(wildcard $(DIR_RTL)/dma/*.v)
+          $(wildcard $(DIR_RTL)/dma/*.v) \
+          $(wildcard $(DIR_RTL)/accel/*.v)
 
 TB_SRC  = $(DIR_SIM)/tb_soc.v
 SIM_OUT = $(DIR_SIM)/soc_sim

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Chay toan bo regression bang iverilog (tu thu muc goc repo): sh sim/run_regression.sh
 set -e
-RTL="rtl/soc_top.v rtl/core/*.v rtl/bus/*.v rtl/mem/*.v rtl/periph/*.v rtl/dma/*.v"
+RTL="rtl/soc_top.v rtl/core/*.v rtl/bus/*.v rtl/mem/*.v rtl/periph/*.v rtl/dma/*.v rtl/accel/*.v"
 BFM="sim/axi_lite_master_bfm.v sim/axi_lite_checker.v"
 mkdir -p build
 
@@ -47,9 +47,10 @@ $G --h 8  --w 8  --pad 1 --relu 1 --seed 13 --out build/vec/a8p  >/dev/null
 $G --h 5  --w 9  --pad 1 --relu 0 --seed 14 --out build/vec/a59p >/dev/null
 $G --h 6  --w 6  --pad 1 --relu 0 --wide 1 --seed 16 --out build/vec/a6w >/dev/null
 $G --h 32 --w 32 --pad 1 --relu 1 --seed 17 --out build/vec/a32p >/dev/null
+$G --h 3  --w 4  --pad 1 --relu 0 --edge 1 --out build/vec/edge >/dev/null
 iverilog -g2012 -o build/core.vvp rtl/accel/*.v sim/tb_accel_core.v
 for a in "+DIR=build/vec/a3n" "+DIR=build/vec/a8p +PV=80 +PR=50 +RUNS=3" "+DIR=build/vec/a59p +PV=60 +PR=40" \
-         "+DIR=build/vec/a6w +PV=70 +PR=20" "+DIR=build/vec/a32p +PV=90 +PR=25"; do
+         "+DIR=build/vec/a6w +PV=70 +PR=20" "+DIR=build/vec/a32p +PV=90 +PR=25" "+DIR=build/vec/edge"; do
     vvp -n build/core.vvp $a | grep -v "WARNING\|finish"
 done
 
@@ -57,3 +58,7 @@ echo "=== Accelerator A4: tb_axi_accel (thanh ghi S3, PIO + stream) ==="
 $G --h 6 --w 5 --pad 1 --relu 1 --seed 21 --out build/vec/x >/dev/null
 iverilog -g2012 -o build/xa.vvp rtl/accel/*.v $BFM sim/tb_axi_accel.v
 vvp -n build/xa.vvp | grep -v WARNING
+
+echo "=== Accelerator A5: tb_accel_soc (firmware do cau hinh A / B / C) ==="
+iverilog -g2012 -o build/accsoc.vvp $RTL sim/tb_accel_soc.v
+vvp -n build/accsoc.vvp | grep -v WARNING
