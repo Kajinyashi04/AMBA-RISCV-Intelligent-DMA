@@ -6,7 +6,9 @@
 //     0x00 SRC      RW  dia chi doc dau tien
 //     0x04 DST      RW  dia chi ghi dau tien
 //     0x08 LEN      RW  so byte doc tu SRC
-//     0x0C CTRL     W   bit0 START, bit[2:1] MODE (0 memcpy, 1 threshold, 2 stream)
+//     0x0C CTRL     W   bit0 START, bit[2:1] MODE (0 memcpy, 1 threshold, 2 stream),
+//                       bit3 PRIO (1 = DMA duoc uu tien hon CPU tren interconnect
+//                       trong luc chay; 0 = chia bus luan phien)
 //                   R   ma trang thai kieu cu: 0 ranh, 1 ban, 2 xong, 3 loi
 //     0x10 STATUS   R   bit0 BUSY, bit1 DONE, bit2 ERR
 //     0x14 OUT_LEN  RW  so byte ghi ra DST (chi dung o MODE = 2)
@@ -69,6 +71,7 @@ module axi_dma (
     input  wire        s_axis_tvalid,
     output wire        s_axis_tready,
 
+    output wire        hiprio_o,         // = BUSY && PRIO, noi vao m1_hiprio cua interconnect
     output wire        done_o            // = STATUS.DONE, cho LED / debug
 );
 
@@ -81,7 +84,9 @@ module axi_dma (
     // ------------------------------------------------------------------
     reg [31:0] reg_src, reg_dst, reg_len, reg_out_len, reg_cycles;
     reg [1:0]  mode;
+    reg        prio;
     reg        busy, done, err;
+    assign hiprio_o = busy && prio;
 
     // ------------------------------------------------------------------
     // Slave: ghi thanh ghi (AW + W cung luc hoac lech nhau)
@@ -232,13 +237,14 @@ module axi_dma (
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
-            mode <= MODE_MEMCPY; busy <= 1'b0; done <= 1'b0; err <= 1'b0;
+            mode <= MODE_MEMCPY; prio <= 1'b0; busy <= 1'b0; done <= 1'b0; err <= 1'b0;
             reg_cycles <= 32'h0;
             rd_addr <= 32'h0; wr_addr <= 32'h0; rd_left <= 30'h0; wr_left <= 30'h0;
             wr_buf_v <= 1'b0; wr_buf <= 32'h0; rq0 <= 32'h0; rq1 <= 32'h0; rq_cnt <= 2'd0;
             mst <= M_IDLE; aw_pend <= 1'b0; w_pend <= 1'b0;
         end else if (start) begin
             mode       <= cur_data[2:1];
+            prio       <= cur_data[3];
             busy       <= 1'b1;
             done       <= 1'b0;
             err        <= 1'b0;

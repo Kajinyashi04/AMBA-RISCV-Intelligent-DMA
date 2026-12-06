@@ -14,6 +14,9 @@
 module axi_lite_interconnect (
     input  wire        clk,
     input  wire        rst_n,
+    // M1 duoc uu tien khi ca hai cung xin bus (tin hieu QoS phu, DMA bat khi
+    // chay voi CTRL.PRIO = 1). Bang 0 thi chia luan phien nhu cu.
+    input  wire        m1_hiprio,
     // ---- M0 (noi toi master) ----
     input  wire [31:0] m0_awaddr,  input  wire m0_awvalid, output wire m0_awready,
     input  wire [31:0] m0_wdata,   input  wire [3:0] m0_wstrb, input wire m0_wvalid, output wire m0_wready,
@@ -78,7 +81,7 @@ module axi_lite_interconnect (
     // ------------------------------------------------------------------
     wire req0 = m0_awvalid | m0_arvalid;
     wire req1 = m1_awvalid | m1_arvalid;
-    wire pick = (req0 && req1) ? ~last_grant : req1;      // master duoc chon
+    wire pick = (req0 && req1) ? (m1_hiprio | ~last_grant) : req1;   // master duoc chon
     wire pick_wr = pick ? m1_awvalid : m0_awvalid;        // uu tien ghi
     wire [31:0] pick_addr = pick_wr ? (pick ? m1_awaddr : m0_awaddr)
                                     : (pick ? m1_araddr : m0_araddr);

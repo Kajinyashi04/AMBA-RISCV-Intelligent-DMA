@@ -4,11 +4,13 @@
 //
 //   0x00 CTRL      W  bit0 START, bit1 SRC_PIO, bit2 PAD, bit3 RELU
 //                  R  {RELU, PAD, SRC_PIO, 0}
-//   0x04 STATUS    R  bit0 BUSY, bit1 DONE, bit5:2 pha
+//   0x04 STATUS    R  bit0 BUSY, bit1 DONE, bit5:2 pha (0 ranh, 1-3 nap trong so /
+//                     bias / requant, 5 tinh (anh van dang nap song song), 6 xa, 7 xong)
 //   0x08 SHAPE     RW bit6:0 H, bit14:8 W
 //   0x0C (du tru)  R  0
 //   0x10 DATA_IN   W  PIO: day 1 word vao stream vao (chi khi SRC_PIO = 1 va
-//                     accelerator dang o pha nap; neu khong tra SLVERR, bo word)
+//                     accelerator con nhan du lieu vao, ke ca luc dang tinh ma anh
+//                     chua nap het; neu khong tra SLVERR, bo word)
 //   0x14 DATA_OUT  R  PIO: lay 1 word tu FIFO ra. FIFO rong ma accelerator con
 //                     dang tinh thi slave cho (giu rvalid = 0) toi khi co word;
 //                     neu accelerator khong tinh thi tra 0 + SLVERR (tranh treo bus)
