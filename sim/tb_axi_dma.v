@@ -9,14 +9,20 @@ module tb_axi_dma;
     wire [3:0]  m0_wstrb;
     wire [1:0]  m0_bresp, m0_rresp;
     wire m0_awvalid, m0_awready, m0_wvalid, m0_wready, m0_bvalid, m0_bready, m0_arvalid, m0_arready, m0_rvalid, m0_rready;
+    wire [7:0]  m0_awlen, m0_arlen;
+    wire        m0_wlast, m0_rlast;
     wire [31:0] m1_awaddr, m1_wdata, m1_araddr, m1_rdata;
     wire [3:0]  m1_wstrb;
     wire [1:0]  m1_bresp, m1_rresp;
     wire m1_awvalid, m1_awready, m1_wvalid, m1_wready, m1_bvalid, m1_bready, m1_arvalid, m1_arready, m1_rvalid, m1_rready;
+    wire [7:0]  m1_awlen, m1_arlen;
+    wire        m1_wlast, m1_rlast;
     wire [31:0] s0_awaddr, s0_wdata, s0_araddr, s0_rdata;
     wire [3:0]  s0_wstrb;
     wire [1:0]  s0_bresp, s0_rresp;
     wire s0_awvalid, s0_awready, s0_wvalid, s0_wready, s0_bvalid, s0_bready, s0_arvalid, s0_arready, s0_rvalid, s0_rready;
+    wire [7:0]  s0_awlen, s0_arlen;
+    wire        s0_wlast, s0_rlast;
     wire [31:0] s1_awaddr, s1_wdata, s1_araddr, s1_rdata;
     wire [3:0]  s1_wstrb;
     wire [1:0]  s1_bresp, s1_rresp;
@@ -34,17 +40,17 @@ module tb_axi_dma;
     wire        ax_o_valid, ax_o_ready, ax_i_valid, ax_i_ready, dma_done;
 
     wire dma_hiprio;
-    axi_lite_interconnect ic (.clk(clk), .rst_n(rst_n), .m1_hiprio(dma_hiprio), .m0_awaddr(m0_awaddr), .m0_awvalid(m0_awvalid), .m0_awready(m0_awready), .m0_wdata(m0_wdata), .m0_wstrb(m0_wstrb), .m0_wvalid(m0_wvalid), .m0_wready(m0_wready), .m0_bresp(m0_bresp), .m0_bvalid(m0_bvalid), .m0_bready(m0_bready), .m0_araddr(m0_araddr), .m0_arvalid(m0_arvalid), .m0_arready(m0_arready), .m0_rdata(m0_rdata), .m0_rresp(m0_rresp), .m0_rvalid(m0_rvalid), .m0_rready(m0_rready), .m1_awaddr(m1_awaddr), .m1_awvalid(m1_awvalid), .m1_awready(m1_awready), .m1_wdata(m1_wdata), .m1_wstrb(m1_wstrb), .m1_wvalid(m1_wvalid), .m1_wready(m1_wready), .m1_bresp(m1_bresp), .m1_bvalid(m1_bvalid), .m1_bready(m1_bready), .m1_araddr(m1_araddr), .m1_arvalid(m1_arvalid), .m1_arready(m1_arready), .m1_rdata(m1_rdata), .m1_rresp(m1_rresp), .m1_rvalid(m1_rvalid), .m1_rready(m1_rready), .s0_awaddr(s0_awaddr), .s0_awvalid(s0_awvalid), .s0_awready(s0_awready), .s0_wdata(s0_wdata), .s0_wstrb(s0_wstrb), .s0_wvalid(s0_wvalid), .s0_wready(s0_wready), .s0_bresp(s0_bresp), .s0_bvalid(s0_bvalid), .s0_bready(s0_bready), .s0_araddr(s0_araddr), .s0_arvalid(s0_arvalid), .s0_arready(s0_arready), .s0_rdata(s0_rdata), .s0_rresp(s0_rresp), .s0_rvalid(s0_rvalid), .s0_rready(s0_rready), .s1_awaddr(s1_awaddr), .s1_awvalid(s1_awvalid), .s1_awready(s1_awready), .s1_wdata(s1_wdata), .s1_wstrb(s1_wstrb), .s1_wvalid(s1_wvalid), .s1_wready(s1_wready), .s1_bresp(s1_bresp), .s1_bvalid(s1_bvalid), .s1_bready(s1_bready), .s1_araddr(s1_araddr), .s1_arvalid(s1_arvalid), .s1_arready(s1_arready), .s1_rdata(s1_rdata), .s1_rresp(s1_rresp), .s1_rvalid(s1_rvalid), .s1_rready(s1_rready), .s2_awaddr(s2_awaddr), .s2_awvalid(s2_awvalid), .s2_awready(s2_awready), .s2_wdata(s2_wdata), .s2_wstrb(s2_wstrb), .s2_wvalid(s2_wvalid), .s2_wready(s2_wready), .s2_bresp(s2_bresp), .s2_bvalid(s2_bvalid), .s2_bready(s2_bready), .s2_araddr(s2_araddr), .s2_arvalid(s2_arvalid), .s2_arready(s2_arready), .s2_rdata(s2_rdata), .s2_rresp(s2_rresp), .s2_rvalid(s2_rvalid), .s2_rready(s2_rready), .s3_awaddr(s3_awaddr), .s3_awvalid(s3_awvalid), .s3_awready(s3_awready), .s3_wdata(s3_wdata), .s3_wstrb(s3_wstrb), .s3_wvalid(s3_wvalid), .s3_wready(s3_wready), .s3_bresp(s3_bresp), .s3_bvalid(s3_bvalid), .s3_bready(s3_bready), .s3_araddr(s3_araddr), .s3_arvalid(s3_arvalid), .s3_arready(s3_arready), .s3_rdata(s3_rdata), .s3_rresp(s3_rresp), .s3_rvalid(s3_rvalid), .s3_rready(s3_rready));
-    axi_ram_slave #(.MEM_WORDS(4096), .AW_BITS(12)) ram (.clk(clk), .rst_n(rst_n), .s_awaddr(s0_awaddr), .s_awvalid(s0_awvalid), .s_awready(s0_awready), .s_wdata(s0_wdata), .s_wstrb(s0_wstrb), .s_wvalid(s0_wvalid), .s_wready(s0_wready), .s_bresp(s0_bresp), .s_bvalid(s0_bvalid), .s_bready(s0_bready), .s_araddr(s0_araddr), .s_arvalid(s0_arvalid), .s_arready(s0_arready), .s_rdata(s0_rdata), .s_rresp(s0_rresp), .s_rvalid(s0_rvalid), .s_rready(s0_rready));
-    axi_dma dut (.clk(clk), .rst_n(rst_n), .s_awaddr(s1_awaddr), .s_awvalid(s1_awvalid), .s_awready(s1_awready), .s_wdata(s1_wdata), .s_wstrb(s1_wstrb), .s_wvalid(s1_wvalid), .s_wready(s1_wready), .s_bresp(s1_bresp), .s_bvalid(s1_bvalid), .s_bready(s1_bready), .s_araddr(s1_araddr), .s_arvalid(s1_arvalid), .s_arready(s1_arready), .s_rdata(s1_rdata), .s_rresp(s1_rresp), .s_rvalid(s1_rvalid), .s_rready(s1_rready), .m_awaddr(m1_awaddr), .m_awvalid(m1_awvalid), .m_awready(m1_awready), .m_wdata(m1_wdata), .m_wstrb(m1_wstrb), .m_wvalid(m1_wvalid), .m_wready(m1_wready), .m_bresp(m1_bresp), .m_bvalid(m1_bvalid), .m_bready(m1_bready), .m_araddr(m1_araddr), .m_arvalid(m1_arvalid), .m_arready(m1_arready), .m_rdata(m1_rdata), .m_rresp(m1_rresp), .m_rvalid(m1_rvalid), .m_rready(m1_rready),
+    axi_interconnect ic (.clk(clk), .rst_n(rst_n), .m1_hiprio(dma_hiprio), .m0_awaddr(m0_awaddr), .m0_awlen(m0_awlen), .m0_awvalid(m0_awvalid), .m0_awready(m0_awready), .m0_wdata(m0_wdata), .m0_wstrb(m0_wstrb), .m0_wlast(m0_wlast), .m0_wvalid(m0_wvalid), .m0_wready(m0_wready), .m0_bresp(m0_bresp), .m0_bvalid(m0_bvalid), .m0_bready(m0_bready), .m0_araddr(m0_araddr), .m0_arlen(m0_arlen), .m0_arvalid(m0_arvalid), .m0_arready(m0_arready), .m0_rdata(m0_rdata), .m0_rresp(m0_rresp), .m0_rlast(m0_rlast), .m0_rvalid(m0_rvalid), .m0_rready(m0_rready), .m1_awaddr(m1_awaddr), .m1_awlen(m1_awlen), .m1_awvalid(m1_awvalid), .m1_awready(m1_awready), .m1_wdata(m1_wdata), .m1_wstrb(m1_wstrb), .m1_wlast(m1_wlast), .m1_wvalid(m1_wvalid), .m1_wready(m1_wready), .m1_bresp(m1_bresp), .m1_bvalid(m1_bvalid), .m1_bready(m1_bready), .m1_araddr(m1_araddr), .m1_arlen(m1_arlen), .m1_arvalid(m1_arvalid), .m1_arready(m1_arready), .m1_rdata(m1_rdata), .m1_rresp(m1_rresp), .m1_rlast(m1_rlast), .m1_rvalid(m1_rvalid), .m1_rready(m1_rready), .s0_awaddr(s0_awaddr), .s0_awlen(s0_awlen), .s0_awvalid(s0_awvalid), .s0_awready(s0_awready), .s0_wdata(s0_wdata), .s0_wstrb(s0_wstrb), .s0_wlast(s0_wlast), .s0_wvalid(s0_wvalid), .s0_wready(s0_wready), .s0_bresp(s0_bresp), .s0_bvalid(s0_bvalid), .s0_bready(s0_bready), .s0_araddr(s0_araddr), .s0_arlen(s0_arlen), .s0_arvalid(s0_arvalid), .s0_arready(s0_arready), .s0_rdata(s0_rdata), .s0_rresp(s0_rresp), .s0_rlast(s0_rlast), .s0_rvalid(s0_rvalid), .s0_rready(s0_rready), .s1_awaddr(s1_awaddr), .s1_awvalid(s1_awvalid), .s1_awready(s1_awready), .s1_wdata(s1_wdata), .s1_wstrb(s1_wstrb), .s1_wvalid(s1_wvalid), .s1_wready(s1_wready), .s1_bresp(s1_bresp), .s1_bvalid(s1_bvalid), .s1_bready(s1_bready), .s1_araddr(s1_araddr), .s1_arvalid(s1_arvalid), .s1_arready(s1_arready), .s1_rdata(s1_rdata), .s1_rresp(s1_rresp), .s1_rvalid(s1_rvalid), .s1_rready(s1_rready), .s2_awaddr(s2_awaddr), .s2_awvalid(s2_awvalid), .s2_awready(s2_awready), .s2_wdata(s2_wdata), .s2_wstrb(s2_wstrb), .s2_wvalid(s2_wvalid), .s2_wready(s2_wready), .s2_bresp(s2_bresp), .s2_bvalid(s2_bvalid), .s2_bready(s2_bready), .s2_araddr(s2_araddr), .s2_arvalid(s2_arvalid), .s2_arready(s2_arready), .s2_rdata(s2_rdata), .s2_rresp(s2_rresp), .s2_rvalid(s2_rvalid), .s2_rready(s2_rready), .s3_awaddr(s3_awaddr), .s3_awvalid(s3_awvalid), .s3_awready(s3_awready), .s3_wdata(s3_wdata), .s3_wstrb(s3_wstrb), .s3_wvalid(s3_wvalid), .s3_wready(s3_wready), .s3_bresp(s3_bresp), .s3_bvalid(s3_bvalid), .s3_bready(s3_bready), .s3_araddr(s3_araddr), .s3_arvalid(s3_arvalid), .s3_arready(s3_arready), .s3_rdata(s3_rdata), .s3_rresp(s3_rresp), .s3_rvalid(s3_rvalid), .s3_rready(s3_rready));
+    axi_ram_slave #(.MEM_WORDS(4096), .AW_BITS(12)) ram (.clk(clk), .rst_n(rst_n), .s_awaddr(s0_awaddr), .s_awlen(s0_awlen), .s_awvalid(s0_awvalid), .s_awready(s0_awready), .s_wdata(s0_wdata), .s_wstrb(s0_wstrb), .s_wlast(s0_wlast), .s_wvalid(s0_wvalid), .s_wready(s0_wready), .s_bresp(s0_bresp), .s_bvalid(s0_bvalid), .s_bready(s0_bready), .s_araddr(s0_araddr), .s_arlen(s0_arlen), .s_arvalid(s0_arvalid), .s_arready(s0_arready), .s_rdata(s0_rdata), .s_rresp(s0_rresp), .s_rlast(s0_rlast), .s_rvalid(s0_rvalid), .s_rready(s0_rready));
+    axi_dma dut (.clk(clk), .rst_n(rst_n), .s_awaddr(s1_awaddr), .s_awvalid(s1_awvalid), .s_awready(s1_awready), .s_wdata(s1_wdata), .s_wstrb(s1_wstrb), .s_wvalid(s1_wvalid), .s_wready(s1_wready), .s_bresp(s1_bresp), .s_bvalid(s1_bvalid), .s_bready(s1_bready), .s_araddr(s1_araddr), .s_arvalid(s1_arvalid), .s_arready(s1_arready), .s_rdata(s1_rdata), .s_rresp(s1_rresp), .s_rvalid(s1_rvalid), .s_rready(s1_rready), .m_awaddr(m1_awaddr), .m_awlen(m1_awlen), .m_awvalid(m1_awvalid), .m_awready(m1_awready), .m_wdata(m1_wdata), .m_wstrb(m1_wstrb), .m_wlast(m1_wlast), .m_wvalid(m1_wvalid), .m_wready(m1_wready), .m_bresp(m1_bresp), .m_bvalid(m1_bvalid), .m_bready(m1_bready), .m_araddr(m1_araddr), .m_arlen(m1_arlen), .m_arvalid(m1_arvalid), .m_arready(m1_arready), .m_rdata(m1_rdata), .m_rresp(m1_rresp), .m_rlast(m1_rlast), .m_rvalid(m1_rvalid), .m_rready(m1_rready),
         .m_axis_tdata(ax_o_data), .m_axis_tvalid(ax_o_valid), .m_axis_tready(ax_o_ready),
         .s_axis_tdata(ax_i_data), .s_axis_tvalid(ax_i_valid), .s_axis_tready(ax_i_ready),
         .hiprio_o(dma_hiprio), .done_o(dma_done));
     axi_timer_slave #(.COUNTER_EN(1)) tmr  (.clk(clk), .rst_n(rst_n), .s_awaddr(s2_awaddr), .s_awvalid(s2_awvalid), .s_awready(s2_awready), .s_wdata(s2_wdata), .s_wstrb(s2_wstrb), .s_wvalid(s2_wvalid), .s_wready(s2_wready), .s_bresp(s2_bresp), .s_bvalid(s2_bvalid), .s_bready(s2_bready), .s_araddr(s2_araddr), .s_arvalid(s2_arvalid), .s_arready(s2_arready), .s_rdata(s2_rdata), .s_rresp(s2_rresp), .s_rvalid(s2_rvalid), .s_rready(s2_rready));
     axi_timer_slave #(.COUNTER_EN(0)) stub (.clk(clk), .rst_n(rst_n), .s_awaddr(s3_awaddr), .s_awvalid(s3_awvalid), .s_awready(s3_awready), .s_wdata(s3_wdata), .s_wstrb(s3_wstrb), .s_wvalid(s3_wvalid), .s_wready(s3_wready), .s_bresp(s3_bresp), .s_bvalid(s3_bvalid), .s_bready(s3_bready), .s_araddr(s3_araddr), .s_arvalid(s3_arvalid), .s_arready(s3_arready), .s_rdata(s3_rdata), .s_rresp(s3_rresp), .s_rvalid(s3_rvalid), .s_rready(s3_rready));
-    axi_lite_master_bfm bfm0 (.clk(clk), .awaddr(m0_awaddr), .awvalid(m0_awvalid), .awready(m0_awready), .wdata(m0_wdata), .wstrb(m0_wstrb), .wvalid(m0_wvalid), .wready(m0_wready), .bresp(m0_bresp), .bvalid(m0_bvalid), .bready(m0_bready), .araddr(m0_araddr), .arvalid(m0_arvalid), .arready(m0_arready), .rdata(m0_rdata), .rresp(m0_rresp), .rvalid(m0_rvalid), .rready(m0_rready));
+    axi4_master_bfm bfm0 (.clk(clk), .awaddr(m0_awaddr), .awlen(m0_awlen), .awvalid(m0_awvalid), .awready(m0_awready), .wdata(m0_wdata), .wstrb(m0_wstrb), .wlast(m0_wlast), .wvalid(m0_wvalid), .wready(m0_wready), .bresp(m0_bresp), .bvalid(m0_bvalid), .bready(m0_bready), .araddr(m0_araddr), .arlen(m0_arlen), .arvalid(m0_arvalid), .arready(m0_arready), .rdata(m0_rdata), .rresp(m0_rresp), .rlast(m0_rlast), .rvalid(m0_rvalid), .rready(m0_rready));
 
-    axi_lite_checker #(.NAME("m1-dma")) chk_m1 (.clk(clk), .rst_n(rst_n), .awaddr(m1_awaddr), .awvalid(m1_awvalid), .awready(m1_awready), .wdata(m1_wdata), .wstrb(m1_wstrb), .wvalid(m1_wvalid), .wready(m1_wready), .bresp(m1_bresp), .bvalid(m1_bvalid), .bready(m1_bready), .araddr(m1_araddr), .arvalid(m1_arvalid), .arready(m1_arready), .rdata(m1_rdata), .rresp(m1_rresp), .rvalid(m1_rvalid), .rready(m1_rready));
+    axi4_checker #(.NAME("m1-dma")) chk_m1 (.clk(clk), .rst_n(rst_n), .awaddr(m1_awaddr), .awlen(m1_awlen), .awvalid(m1_awvalid), .awready(m1_awready), .wdata(m1_wdata), .wstrb(m1_wstrb), .wlast(m1_wlast), .wvalid(m1_wvalid), .wready(m1_wready), .bresp(m1_bresp), .bvalid(m1_bvalid), .bready(m1_bready), .araddr(m1_araddr), .arlen(m1_arlen), .arvalid(m1_arvalid), .arready(m1_arready), .rdata(m1_rdata), .rresp(m1_rresp), .rlast(m1_rlast), .rvalid(m1_rvalid), .rready(m1_rready));
     axi_lite_checker #(.NAME("s1-dmareg")) chk_s1 (.clk(clk), .rst_n(rst_n), .awaddr(s1_awaddr), .awvalid(s1_awvalid), .awready(s1_awready), .wdata(s1_wdata), .wstrb(s1_wstrb), .wvalid(s1_wvalid), .wready(s1_wready), .bresp(s1_bresp), .bvalid(s1_bvalid), .bready(s1_bready), .araddr(s1_araddr), .arvalid(s1_arvalid), .arready(s1_arready), .rdata(s1_rdata), .rresp(s1_rresp), .rvalid(s1_rvalid), .rready(s1_rready));
 
     // ------------------------------------------------------------------
@@ -72,6 +78,16 @@ module tb_axi_dma;
         aq_n  = aq_n + push - pop;
         in_rdy <= ($urandom_range(0,99) < p_in);
         out_en <= ($urandom_range(0,99) < p_out);
+    end
+
+    // ------------------------------------------------------------------
+    // Tiem loi (D13): RAM tra SLVERR dung o beat thu 3 cua burst doc dau tien
+    // ------------------------------------------------------------------
+    reg inj_on = 0; integer inj_cnt = 0;
+    always @(posedge clk) if (inj_on && m1_rvalid && m1_rready) inj_cnt = inj_cnt + 1;
+    always @(negedge clk) begin
+        if (inj_on && inj_cnt == 2) force s0_rresp = 2'b10;
+        else                        release s0_rresp;
     end
 
     // ------------------------------------------------------------------
@@ -171,6 +187,36 @@ module tb_axi_dma;
             end
             p_in = 75; p_out = 67;
             check(9, "stream 3 x 512 word, backpressure 30..90%", pass9);
+        end
+
+        // D10: memcpy 100 word, nguon va dich deu cat moc 4 KB, khong thang hang 16 word
+        begin : d10
+            integer k; reg ok10;
+            for (k = 0; k < 100; k = k + 1) ram.mem[(32'h0F44 >> 2) + k] = 32'h3C000000 + k * 11;
+            run(32'h0F44, 32'h2F88, 400, 0, 2'd0);
+            ok10 = !st[2];
+            for (k = 0; k < 100; k = k + 1) if (ram.mem[(32'h2F88 >> 2) + k] !== 32'h3C000000 + k * 11) ok10 = 0;
+            check(10, "memcpy 100 word cat moc 4 KB (checker: khong vuot)", ok10 && chk_m1.errors == 0);
+        end
+
+        // D11: SRC la slave AXI4-Lite (timer) -> burst bi tra SLVERR -> ERR; lan sau chay lai OK
+        run(32'h5000_0000, 32'h800, 64, 0, 2'd0);
+        begin : d11 reg [31:0] st_err; st_err = st;
+            run(32'h400, 32'h900, 8, 0, 2'd0);
+            check(11, "SRC la slave Lite -> ERR, bus khong treo", st_err[2] && !st[2] && ram.mem[32'h904 >> 2] === ram.mem[32'h404 >> 2]);
+        end
+
+        // D12: DMA that su phat burst (khong phai 1 beat)
+        check(12, "DMA phat burst (AxLEN > 0)", chk_m1.bursts > 100);
+
+        // D13: loi o beat giua burst (beat 3/16) -> DMA van nhan het burst roi bao ERR
+        inj_cnt = 0; inj_on = 1;
+        run(32'h400, 32'hA80, 64, 0, 2'd0);
+        inj_on = 0;
+        begin : d13 reg [31:0] st_err; st_err = st;
+            run(32'h400, 32'hA80, 64, 0, 2'd0);
+            check(13, "SLVERR o beat 3/16 -> ERR, lan sau chay lai OK", st_err[2] && inj_cnt == 16 && !st[2] &&
+                  ram.mem[32'hABC >> 2] === ram.mem[32'h43C >> 2]);
         end
 
         // D7: CYCLES hop ly (memcpy 64 word o D1)

@@ -1,6 +1,6 @@
 `timescale 1ns/1ps
 // =============================================================================
-// axi_dma : DMA AXI4-Lite (thay dma_controller.v)
+// axi_dma : DMA, slave AXI4-Lite (thanh ghi) + master AXI4 co burst INCR
 //
 //   Cong slave  (S1, base 0x4000_0000): thanh ghi cau hinh
 //     0x00 SRC      RW  dia chi doc dau tien
@@ -14,11 +14,18 @@
 //     0x14 OUT_LEN  RW  so byte ghi ra DST (chi dung o MODE = 2)
 //     0x18 CYCLES   R   so cycle cua lan chay gan nhat
 //
-//   Cong master (M1): doc/ghi RAM, moi luc mot transaction
+//   Cong master (M1, AXI4): burst INCR toi da 16 beat x 4 byte, khong vuot moc
+//     4 KB, moi luc mot transaction. Dia chi SRC/DST nen nam trong RAM: burst
+//     toi slave AXI4-Lite bi interconnect tra SLVERR -> DMA bao ERR.
 //   Cong stream m_axis (ra accelerator) / s_axis (tu accelerator ve): dung o MODE = 2
 //
-//   Ben trong: reader va writer tach roi, moi ben mot bo dem 1 word,
-//   dung chung cong master. Writer duoc uu tien khi ca hai cung san sang.
+//   Ben trong: 2 FIFO 32 word.
+//     rf: R -> m_axis (chi o stream)
+//     wf: s_axis -> W (stream) hoac R -> (thresh) -> W (memcpy / threshold)
+//   Burst doc chi phat khi FIFO dich con du cho cho ca burst, burst ghi chi
+//   phat khi wf da co du so word cua burst, nen R luon nhan duoc va W khong bao
+//   gio phai ngat quang giua chung (khong giu bus de cho du lieu).
+//   Ghi duoc uu tien khi ca hai cung phat duoc.
 // =============================================================================
 module axi_dma (
     input  wire        clk,
@@ -45,20 +52,24 @@ module axi_dma (
 
     // ---- Master: truy cap bo nho ----
     output wire [31:0] m_awaddr,
+    output wire [7:0]  m_awlen,
     output wire        m_awvalid,
     input  wire        m_awready,
     output wire [31:0] m_wdata,
     output wire [3:0]  m_wstrb,
+    output wire        m_wlast,
     output wire        m_wvalid,
     input  wire        m_wready,
     input  wire [1:0]  m_bresp,
     input  wire        m_bvalid,
     output wire        m_bready,
     output wire [31:0] m_araddr,
+    output wire [7:0]  m_arlen,
     output wire        m_arvalid,
     input  wire        m_arready,
     input  wire [31:0] m_rdata,
     input  wire [1:0]  m_rresp,
+    input  wire        m_rlast,
     input  wire        m_rvalid,
     output wire        m_rready,
 
@@ -156,15 +167,8 @@ module axi_dma (
     end
 
     // ------------------------------------------------------------------
-    // Engine: reader -> (stream: FIFO 2 word rq0/rq1 -> m_axis) / (noi bo: wr_buf) -> writer
+    // Engine
     // ------------------------------------------------------------------
-    reg [31:0] rd_addr, wr_addr;
-    reg [29:0] rd_left, wr_left;        // so word con lai
-    reg        wr_buf_v;
-    reg [31:0] wr_buf;
-    reg [31:0] rq0, rq1;                // FIFO doc 2 word (stream), rq0 = dau
-    reg [1:0]  rq_cnt;
-
     function [31:0] thresh(input [31:0] d);
         thresh = { (d[31:24] > 8'd128) ? 8'hFF : 8'h00,
                    (d[23:16] > 8'd128) ? 8'hFF : 8'h00,
@@ -172,76 +176,105 @@ module axi_dma (
                    (d[7:0]   > 8'd128) ? 8'hFF : 8'h00 };
     endfunction
 
+    // Do dai burst (so beat): min(16, so word con lai, so word toi moc 4 KB)
+    function [4:0] blen(input [29:0] left, input [9:0] widx);
+        reg [30:0] m;
+        reg [10:0] to4k;
+        begin
+            to4k = 11'd1024 - {1'b0, widx};
+            m = 31'd16;
+            if ({1'b0, left} < m)  m = {1'b0, left};
+            if ({20'd0, to4k} < m) m = {20'd0, to4k};
+            blen = m[4:0];
+        end
+    endfunction
+
     wire is_stream = (mode == MODE_STREAM);
-    wire b_ok_s;                         // = b_ok (khai bao truoc vi dung o s_axis_tready)
 
-    // Stream ra: FIFO doc -> m_axis (chi o MODE stream). 2 word de doc word sau
-    // trong luc accelerator nhan word truoc, khong phai cho.
-    assign m_axis_tdata  = rq0;
-    assign m_axis_tvalid = busy && is_stream && (rq_cnt != 2'd0);
+    reg [31:0] rd_addr, wr_addr;        // dia chi burst ke tiep
+    reg [29:0] rd_left, wr_left;        // so word chua phat dia chi
+
+    // ---- FIFO rf (R -> m_axis) va wf (-> W), 32 word ----
+    reg [31:0] rf [0:31];
+    reg [31:0] wf [0:31];
+    reg [4:0]  rf_wp, rf_rp, wf_wp, wf_rp;
+    reg [5:0]  rf_cnt, wf_cnt;
+
+    assign m_axis_tdata  = rf[rf_rp];
+    assign m_axis_tvalid = busy && is_stream && (rf_cnt != 6'd0);
     wire   axis_out_hs   = m_axis_tvalid && m_axis_tready;
-    // Stream vao: s_axis -> wr_buf
-    assign s_axis_tready = busy && is_stream && (!wr_buf_v || b_ok_s);   // nhan luon khi B vua xong
+    assign s_axis_tready = busy && is_stream && (wf_cnt != 6'd32);
     wire   axis_in_hs    = s_axis_tvalid && s_axis_tready;
-    // memcpy / threshold: du lieu doc ghi thang vao wr_buf (qua thresh neu can),
-    // khong qua rd_buf, nen sau R co the chuyen ngay sang ghi
+
+    // ---- Chon burst ke tiep ----
+    wire [4:0] lrd     = blen(rd_left, rd_addr[11:2]);
+    wire [4:0] lwr     = blen(wr_left, wr_addr[11:2]);
+    wire [5:0] rd_free = is_stream ? (6'd32 - rf_cnt) : (6'd32 - wf_cnt);
+    wire can_wr  = (wr_left != 30'd0) && (wf_cnt  >= {1'b0, lwr});
+    wire can_rd  = (rd_left != 30'd0) && (rd_free >= {1'b0, lrd});
+    // Xong khi moi word da ghi va FIFO doc da day het sang accelerator
+    wire all_done = (wr_left == 30'd0) && (rd_left == 30'd0) && (rf_cnt == 6'd0);
 
     // ------------------------------------------------------------------
-    // Cong master: moi luc mot transaction, writer uu tien.
-    //   Khi mot transaction ket thuc (B hoac R ve), transaction tiep theo duoc
-    //   chon ngay o canh clock do (khong qua M_IDLE), dua tren trang thai bo dem
-    //   SAU canh clock. Cung voi interconnect noi thang o IDLE, moi transaction
-    //   chi con 2 cycle (handshake dia chi + phan hoi).
+    // Cong master AXI4: moi luc mot burst.
+    //   O M_IDLE, burst ke tiep duoc dua ra bus ngay trong cycle do (AW + beat W
+    //   dau, hoac AR); cung voi interconnect noi thang o IDLE, giua hai burst
+    //   chi mat 1 cycle. Dia chi va do dai lay thang tu wr_addr/lwr (rd_addr/lrd),
+    //   hai gia tri nay chi doi khi handshake dia chi nen dung yen trong luc cho.
     // ------------------------------------------------------------------
-    localparam M_IDLE = 3'd0, M_AR = 3'd1, M_R = 3'd2, M_WR = 3'd3, M_B = 3'd4;
+    localparam M_IDLE = 3'd0, M_AR = 3'd1, M_R = 3'd2, M_W = 3'd3, M_B = 3'd4;
     reg [2:0] mst;
-    reg       aw_pend, w_pend;
+    reg       aw_pend;                  // AW chua duoc nhan
+    reg [4:0] w_beats;                  // so beat W con phai gui
+    reg [4:0] r_beats;                  // so beat R con phai nhan
+    reg       r_err;                    // da co beat R loi trong burst nay
+
+    wire idle_go = busy && (mst == M_IDLE) && !all_done;
+    wire go_wr   = idle_go && can_wr;
+    wire go_rd   = idle_go && !can_wr && can_rd;
 
     assign m_awaddr  = wr_addr;
-    assign m_wdata   = wr_buf;
+    assign m_awlen   = {3'd0, lwr - 5'd1};
+    assign m_awvalid = go_wr || ((mst == M_W) && aw_pend);
+    assign m_wdata   = wf[wf_rp];
     assign m_wstrb   = 4'hF;
-    assign m_araddr  = rd_addr;
-    assign m_awvalid = (mst == M_WR) && aw_pend;
-    assign m_wvalid  = (mst == M_WR) && w_pend;
+    assign m_wvalid  = go_wr || ((mst == M_W) && (w_beats != 5'd0));
+    assign m_wlast   = (mst == M_IDLE) ? (lwr == 5'd1) : (w_beats == 5'd1);
     assign m_bready  = (mst == M_B);
-    assign m_arvalid = (mst == M_AR);
+    assign m_araddr  = rd_addr;
+    assign m_arlen   = {3'd0, lrd - 5'd1};
+    assign m_arvalid = go_rd || (mst == M_AR);
     assign m_rready  = (mst == M_R);
 
-    // Ket thuc transaction o canh clock nay
-    wire b_end = (mst == M_B) && m_bvalid;
-    wire r_end = (mst == M_R) && m_rvalid;
-    wire b_ok  = b_end && (m_bresp == 2'b00);
-    assign b_ok_s = b_ok;
-    wire r_ok  = r_end && (m_rresp == 2'b00);
-    wire x_err = (b_end && m_bresp != 2'b00) || (r_end && m_rresp != 2'b00);
+    wire maw_hs  = m_awvalid && m_awready;
+    wire mw_hs   = m_wvalid  && m_wready;
+    wire ar_hs  = m_arvalid && m_arready;
+    wire r_hs   = m_rvalid  && m_rready;
+    wire r_bad  = r_hs && (m_rresp != 2'b00);
+    wire r_push = r_hs && !r_bad && !r_err;
 
-    // Trang thai bo dem / bo dem word sau canh clock nay
-    wire [29:0] wr_left_n = wr_left - (b_ok ? 30'd1 : 30'd0);
-    wire [29:0] rd_left_n = rd_left - (r_ok ? 30'd1 : 30'd0);
-    wire wr_v_n = is_stream ? ((wr_buf_v && !b_ok) || axis_in_hs)
-                            : ((wr_buf_v && !b_ok) || r_ok);
-    wire [1:0] rq_cnt_n = rq_cnt + ((r_ok && is_stream) ? 2'd1 : 2'd0) - (axis_out_hs ? 2'd1 : 2'd0);
-    wire rd_room_n = is_stream ? (rq_cnt_n != 2'd2) : !wr_v_n;   // cho chua word doc tiep
-
-    wire go_wr = wr_v_n && (wr_left_n != 30'd0);
-    wire go_rd = !go_wr && rd_room_n && (rd_left_n != 30'd0);
-    wire [2:0] mst_next = go_wr ? M_WR : go_rd ? M_AR : M_IDLE;
-
-    wire aw_left = aw_pend && !m_awready;
-    wire w_left  = w_pend  && !m_wready;
-
-    // Xong khi da ghi du va da gui het du lieu doc (khong con gi treo trong FIFO doc)
-    wire all_done = (wr_left == 30'd0) && (rd_left == 30'd0) && (rq_cnt == 2'd0);
+    wire        rf_push = r_push && is_stream;
+    wire        wf_push = is_stream ? axis_in_hs : r_push;
+    wire [31:0] wf_din  = is_stream ? s_axis_tdata
+                        : (mode == MODE_THRESH) ? thresh(m_rdata) : m_rdata;
+    wire [4:0]  w_beats_n = w_beats - (mw_hs ? 5'd1 : 5'd0);
 
     assign done_o = done;
+
+    // Mang FIFO: khong reset
+    always @(posedge clk) begin
+        if (rf_push) rf[rf_wp] <= m_rdata;
+        if (wf_push) wf[wf_wp] <= wf_din;
+    end
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             mode <= MODE_MEMCPY; prio <= 1'b0; busy <= 1'b0; done <= 1'b0; err <= 1'b0;
             reg_cycles <= 32'h0;
             rd_addr <= 32'h0; wr_addr <= 32'h0; rd_left <= 30'h0; wr_left <= 30'h0;
-            wr_buf_v <= 1'b0; wr_buf <= 32'h0; rq0 <= 32'h0; rq1 <= 32'h0; rq_cnt <= 2'd0;
-            mst <= M_IDLE; aw_pend <= 1'b0; w_pend <= 1'b0;
+            rf_wp <= 5'd0; rf_rp <= 5'd0; wf_wp <= 5'd0; wf_rp <= 5'd0;
+            rf_cnt <= 6'd0; wf_cnt <= 6'd0;
+            mst <= M_IDLE; aw_pend <= 1'b0; w_beats <= 5'd0; r_beats <= 5'd0; r_err <= 1'b0;
         end else if (start) begin
             mode       <= cur_data[2:1];
             prio       <= cur_data[3];
@@ -253,36 +286,28 @@ module axi_dma (
             wr_addr    <= {reg_dst[31:2], 2'b00};
             rd_left    <= reg_len[31:2];
             wr_left    <= (cur_data[2:1] == MODE_STREAM) ? reg_out_len[31:2] : reg_len[31:2];
-            rq_cnt     <= 2'd0;
-            wr_buf_v   <= 1'b0;
+            rf_wp <= 5'd0; rf_rp <= 5'd0; wf_wp <= 5'd0; wf_rp <= 5'd0;
+            rf_cnt <= 6'd0; wf_cnt <= 6'd0;
             mst        <= M_IDLE;
         end else if (busy) begin
             reg_cycles <= reg_cycles + 32'd1;
 
-            // --- FIFO doc (stream) ---
-            rq_cnt <= rq_cnt_n;
-            if (axis_out_hs) rq0 <= rq1;                                   // day len
-            if (r_ok && is_stream) begin
-                if (rq_cnt == 2'd0 || (rq_cnt == 2'd1 && axis_out_hs)) rq0 <= m_rdata;
-                else                                                    rq1 <= m_rdata;
-            end
-            // --- stream ---
-            if (axis_in_hs) begin wr_buf <= s_axis_tdata; wr_buf_v <= 1'b1; end
+            // --- FIFO ---
+            if (rf_push)     rf_wp <= rf_wp + 5'd1;
+            if (axis_out_hs) rf_rp <= rf_rp + 5'd1;
+            rf_cnt <= rf_cnt + (rf_push ? 6'd1 : 6'd0) - (axis_out_hs ? 6'd1 : 6'd0);
+            if (wf_push)     wf_wp <= wf_wp + 5'd1;
+            if (mw_hs)        wf_rp <= wf_rp + 5'd1;
+            wf_cnt <= wf_cnt + (wf_push ? 6'd1 : 6'd0) - (mw_hs ? 6'd1 : 6'd0);
 
-            // --- ket thuc transaction ---
-            if (b_ok) begin
-                wr_buf_v <= axis_in_hs;          // stream: word moi tu s_axis vao dung luc B xong
-                wr_left  <= wr_left_n;
-                wr_addr  <= wr_addr + 32'd4;
+            // --- burst duoc nhan dia chi: tien con tro ---
+            if (maw_hs) begin
+                wr_addr <= wr_addr + {25'd0, lwr, 2'b00};
+                wr_left <= wr_left - {25'd0, lwr};
             end
-            if (r_ok) begin
-                if (is_stream) begin
-                end else begin
-                    wr_buf <= (mode == MODE_THRESH) ? thresh(m_rdata) : m_rdata;
-                    wr_buf_v <= 1'b1;
-                end
-                rd_left <= rd_left_n;
-                rd_addr <= rd_addr + 32'd4;
+            if (ar_hs) begin
+                rd_addr <= rd_addr + {25'd0, lrd, 2'b00};
+                rd_left <= rd_left - {25'd0, lrd};
             end
 
             // --- cong master ---
@@ -290,23 +315,32 @@ module axi_dma (
                 M_IDLE: begin
                     if (all_done) begin
                         busy <= 1'b0; done <= 1'b1;
-                    end else begin
-                        mst <= mst_next;
-                        if (go_wr) begin aw_pend <= 1'b1; w_pend <= 1'b1; end
+                    end else if (go_wr) begin
+                        aw_pend <= !m_awready;
+                        w_beats <= lwr - (mw_hs ? 5'd1 : 5'd0);
+                        mst     <= (m_awready && mw_hs && lwr == 5'd1) ? M_B : M_W;
+                    end else if (go_rd) begin
+                        r_beats <= lrd;
+                        r_err   <= 1'b0;
+                        mst     <= m_arready ? M_R : M_AR;
                     end
                 end
-                M_WR: begin
-                    aw_pend <= aw_left;
-                    w_pend  <= w_left;
-                    if (!aw_left && !w_left) mst <= M_B;
+                M_W: begin
+                    if (maw_hs) aw_pend <= 1'b0;
+                    w_beats <= w_beats_n;
+                    if ((!aw_pend || maw_hs) && w_beats_n == 5'd0) mst <= M_B;
+                end
+                M_B: if (m_bvalid) begin
+                    if (m_bresp != 2'b00) begin busy <= 1'b0; done <= 1'b1; err <= 1'b1; end
+                    mst <= M_IDLE;
                 end
                 M_AR: if (m_arready) mst <= M_R;
-                M_B, M_R: if (b_end || r_end) begin
-                    if (x_err) begin
-                        busy <= 1'b0; done <= 1'b1; err <= 1'b1; mst <= M_IDLE;
-                    end else begin
-                        mst <= mst_next;
-                        if (go_wr) begin aw_pend <= 1'b1; w_pend <= 1'b1; end
+                M_R: if (r_hs) begin
+                    r_beats <= r_beats - 5'd1;
+                    if (r_bad) r_err <= 1'b1;
+                    if (r_beats == 5'd1) begin      // beat cuoi: nhan het roi moi bao loi
+                        if (r_err || r_bad) begin busy <= 1'b0; done <= 1'b1; err <= 1'b1; end
+                        mst <= M_IDLE;
                     end
                 end
                 default: mst <= M_IDLE;

@@ -10,6 +10,9 @@ module tb_accel_soc;
     wire bus_err, debug_done;
     soc_top uut (.clk(clk), .rst_n(rst_n), .bus_err(bus_err), .debug_done(debug_done));
     always #5 clk = ~clk;
+    // Checker AXI4 tren cong DMA (M1) va RAM (S0) trong luc firmware chay that
+    axi4_checker #(.NAME("soc-m1")) chk_m1 (.clk(clk), .rst_n(rst_n), .awaddr(uut.m1_awaddr), .awlen(uut.m1_awlen), .awvalid(uut.m1_awvalid), .awready(uut.m1_awready), .wdata(uut.m1_wdata), .wstrb(uut.m1_wstrb), .wlast(uut.m1_wlast), .wvalid(uut.m1_wvalid), .wready(uut.m1_wready), .bresp(uut.m1_bresp), .bvalid(uut.m1_bvalid), .bready(uut.m1_bready), .araddr(uut.m1_araddr), .arlen(uut.m1_arlen), .arvalid(uut.m1_arvalid), .arready(uut.m1_arready), .rdata(uut.m1_rdata), .rresp(uut.m1_rresp), .rlast(uut.m1_rlast), .rvalid(uut.m1_rvalid), .rready(uut.m1_rready));
+    axi4_checker #(.NAME("soc-s0")) chk_s0 (.clk(clk), .rst_n(rst_n), .awaddr(uut.s0_awaddr), .awlen(uut.s0_awlen), .awvalid(uut.s0_awvalid), .awready(uut.s0_awready), .wdata(uut.s0_wdata), .wstrb(uut.s0_wstrb), .wlast(uut.s0_wlast), .wvalid(uut.s0_wvalid), .wready(uut.s0_wready), .bresp(uut.s0_bresp), .bvalid(uut.s0_bvalid), .bready(uut.s0_bready), .araddr(uut.s0_araddr), .arlen(uut.s0_arlen), .arvalid(uut.s0_arvalid), .arready(uut.s0_arready), .rdata(uut.s0_rdata), .rresp(uut.s0_rresp), .rlast(uut.s0_rlast), .rvalid(uut.s0_rvalid), .rready(uut.s0_rready));
 
     localparam RES = 32'h1C000 >> 2, PERF = 32'h1C040 >> 2, DONE = 32'h1C0FC >> 2;
     localparam MAXC = 4000000;
@@ -51,6 +54,8 @@ module tb_accel_soc;
         $display("    Tang toc: A/C = %0.0fx, B/C = %0.1fx, utilization mang (C) = %0.1f%%",
                  a_big / uut.u_ram.mem[PERF + 4], 1.0 * uut.u_ram.mem[PERF + 3] / uut.u_ram.mem[PERF + 4],
                  100.0 * uut.u_ram.mem[PERF + 6] / uut.u_ram.mem[PERF + 5]);
+        $display("  AXI4 checker: M1 (DMA) %0d loi, %0d burst | S0 (RAM) %0d loi", chk_m1.errors, chk_m1.bursts, chk_s0.errors);
+        if (chk_m1.errors != 0 || chk_s0.errors != 0) nfail = nfail + 1;
         $display("== Tong: %0d PASS / %0d FAIL, bus_err (CPU) = %0d ==", npass, nfail, bus_err);
         $finish;
     end

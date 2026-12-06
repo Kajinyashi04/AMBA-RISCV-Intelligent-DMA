@@ -2,10 +2,11 @@
 // =============================================================================
 // soc_top : chi con day noi, khong chua logic
 //   CPU -> core_axi_bridge -> M0 ┐
-//   axi_dma (master)       -> M1 ┤ axi_lite_interconnect ├ S0 RAM 128 KB  0x0000_0000
-//                                                       ├ S1 axi_dma     0x4000_0000
-//                                                       ├ S2 Timer       0x5000_0000
-//                                                       └ S3 axi_accel   0x6000_0000
+//   axi_dma (master)       -> M1 ┤ axi_interconnect ├ S0 RAM 128 KB  0x0000_0000  (AXI4, burst)
+//                                                  ├ S1 axi_dma     0x4000_0000  (AXI4-Lite)
+//                                                  ├ S2 Timer       0x5000_0000  (AXI4-Lite)
+//                                                  └ S3 axi_accel   0x6000_0000  (AXI4-Lite)
+//   CPU luon 1 beat; DMA phat burst INCR toi 16 beat.
 //   Cong stream cua DMA noi voi accelerator: DMA m_axis -> accel (anh vao),
 //   accel m_axis -> DMA s_axis (ket qua). Dung o DMA MODE = 2 va CTRL.SRC_PIO = 0.
 // =============================================================================
@@ -27,18 +28,24 @@ module soc_top (
     wire [1:0]  m0_bresp, m0_rresp;
     wire m0_awvalid, m0_awready, m0_wvalid, m0_wready, m0_bvalid, m0_bready;
     wire m0_arvalid, m0_arready, m0_rvalid, m0_rready;
+    wire [7:0]  m0_awlen, m0_arlen;
+    wire        m0_wlast, m0_rlast;
     // M1: DMA
     wire [31:0] m1_awaddr, m1_wdata, m1_araddr, m1_rdata;
     wire [3:0]  m1_wstrb;
     wire [1:0]  m1_bresp, m1_rresp;
     wire m1_awvalid, m1_awready, m1_wvalid, m1_wready, m1_bvalid, m1_bready;
     wire m1_arvalid, m1_arready, m1_rvalid, m1_rready;
+    wire [7:0]  m1_awlen, m1_arlen;
+    wire        m1_wlast, m1_rlast;
     // S0: RAM
     wire [31:0] s0_awaddr, s0_wdata, s0_araddr, s0_rdata;
     wire [3:0]  s0_wstrb;
     wire [1:0]  s0_bresp, s0_rresp;
     wire s0_awvalid, s0_awready, s0_wvalid, s0_wready, s0_bvalid, s0_bready;
     wire s0_arvalid, s0_arready, s0_rvalid, s0_rready;
+    wire [7:0]  s0_awlen, s0_arlen;
+    wire        s0_wlast, s0_rlast;
     // S1: thanh ghi DMA
     wire [31:0] s1_awaddr, s1_wdata, s1_araddr, s1_rdata;
     wire [3:0]  s1_wstrb;
@@ -83,11 +90,11 @@ module soc_top (
         .clk(clk), .rst_n(rst_n),
         .mem_valid(cpu_valid), .mem_ready(cpu_ready), .mem_addr(cpu_addr),
         .mem_wdata(cpu_wdata), .mem_wstrb(cpu_wstrb), .mem_rdata(cpu_rdata),
-        .m_awaddr(m0_awaddr), .m_awvalid(m0_awvalid), .m_awready(m0_awready),
-        .m_wdata(m0_wdata), .m_wstrb(m0_wstrb), .m_wvalid(m0_wvalid), .m_wready(m0_wready),
+        .m_awaddr(m0_awaddr), .m_awlen(m0_awlen), .m_awvalid(m0_awvalid), .m_awready(m0_awready),
+        .m_wdata(m0_wdata), .m_wstrb(m0_wstrb), .m_wlast(m0_wlast), .m_wvalid(m0_wvalid), .m_wready(m0_wready),
         .m_bresp(m0_bresp), .m_bvalid(m0_bvalid), .m_bready(m0_bready),
-        .m_araddr(m0_araddr), .m_arvalid(m0_arvalid), .m_arready(m0_arready),
-        .m_rdata(m0_rdata), .m_rresp(m0_rresp), .m_rvalid(m0_rvalid), .m_rready(m0_rready),
+        .m_araddr(m0_araddr), .m_arlen(m0_arlen), .m_arvalid(m0_arvalid), .m_arready(m0_arready),
+        .m_rdata(m0_rdata), .m_rresp(m0_rresp), .m_rlast(m0_rlast), .m_rvalid(m0_rvalid), .m_rready(m0_rready),
         .bus_err(bus_err)
     );
 
@@ -102,11 +109,11 @@ module soc_top (
         .s_bresp(s1_bresp), .s_bvalid(s1_bvalid), .s_bready(s1_bready),
         .s_araddr(s1_araddr), .s_arvalid(s1_arvalid), .s_arready(s1_arready),
         .s_rdata(s1_rdata), .s_rresp(s1_rresp), .s_rvalid(s1_rvalid), .s_rready(s1_rready),
-        .m_awaddr(m1_awaddr), .m_awvalid(m1_awvalid), .m_awready(m1_awready),
-        .m_wdata(m1_wdata), .m_wstrb(m1_wstrb), .m_wvalid(m1_wvalid), .m_wready(m1_wready),
+        .m_awaddr(m1_awaddr), .m_awlen(m1_awlen), .m_awvalid(m1_awvalid), .m_awready(m1_awready),
+        .m_wdata(m1_wdata), .m_wstrb(m1_wstrb), .m_wlast(m1_wlast), .m_wvalid(m1_wvalid), .m_wready(m1_wready),
         .m_bresp(m1_bresp), .m_bvalid(m1_bvalid), .m_bready(m1_bready),
-        .m_araddr(m1_araddr), .m_arvalid(m1_arvalid), .m_arready(m1_arready),
-        .m_rdata(m1_rdata), .m_rresp(m1_rresp), .m_rvalid(m1_rvalid), .m_rready(m1_rready),
+        .m_araddr(m1_araddr), .m_arlen(m1_arlen), .m_arvalid(m1_arvalid), .m_arready(m1_arready),
+        .m_rdata(m1_rdata), .m_rresp(m1_rresp), .m_rlast(m1_rlast), .m_rvalid(m1_rvalid), .m_rready(m1_rready),
         .m_axis_tdata(d2a_tdata), .m_axis_tvalid(d2a_tvalid), .m_axis_tready(d2a_tready),
         .s_axis_tdata(a2d_tdata), .s_axis_tvalid(a2d_tvalid), .s_axis_tready(a2d_tready),
         .hiprio_o(dma_hiprio),
@@ -116,23 +123,23 @@ module soc_top (
     // ------------------------------------------------------------------
     // Interconnect
     // ------------------------------------------------------------------
-    axi_lite_interconnect u_ic (
+    axi_interconnect u_ic (
         .clk(clk), .rst_n(rst_n), .m1_hiprio(dma_hiprio),
-        .m0_awaddr(m0_awaddr), .m0_awvalid(m0_awvalid), .m0_awready(m0_awready),
-        .m0_wdata(m0_wdata), .m0_wstrb(m0_wstrb), .m0_wvalid(m0_wvalid), .m0_wready(m0_wready),
+        .m0_awaddr(m0_awaddr), .m0_awlen(m0_awlen), .m0_awvalid(m0_awvalid), .m0_awready(m0_awready),
+        .m0_wdata(m0_wdata), .m0_wstrb(m0_wstrb), .m0_wlast(m0_wlast), .m0_wvalid(m0_wvalid), .m0_wready(m0_wready),
         .m0_bresp(m0_bresp), .m0_bvalid(m0_bvalid), .m0_bready(m0_bready),
-        .m0_araddr(m0_araddr), .m0_arvalid(m0_arvalid), .m0_arready(m0_arready),
-        .m0_rdata(m0_rdata), .m0_rresp(m0_rresp), .m0_rvalid(m0_rvalid), .m0_rready(m0_rready),
-        .m1_awaddr(m1_awaddr), .m1_awvalid(m1_awvalid), .m1_awready(m1_awready),
-        .m1_wdata(m1_wdata), .m1_wstrb(m1_wstrb), .m1_wvalid(m1_wvalid), .m1_wready(m1_wready),
+        .m0_araddr(m0_araddr), .m0_arlen(m0_arlen), .m0_arvalid(m0_arvalid), .m0_arready(m0_arready),
+        .m0_rdata(m0_rdata), .m0_rresp(m0_rresp), .m0_rlast(m0_rlast), .m0_rvalid(m0_rvalid), .m0_rready(m0_rready),
+        .m1_awaddr(m1_awaddr), .m1_awlen(m1_awlen), .m1_awvalid(m1_awvalid), .m1_awready(m1_awready),
+        .m1_wdata(m1_wdata), .m1_wstrb(m1_wstrb), .m1_wlast(m1_wlast), .m1_wvalid(m1_wvalid), .m1_wready(m1_wready),
         .m1_bresp(m1_bresp), .m1_bvalid(m1_bvalid), .m1_bready(m1_bready),
-        .m1_araddr(m1_araddr), .m1_arvalid(m1_arvalid), .m1_arready(m1_arready),
-        .m1_rdata(m1_rdata), .m1_rresp(m1_rresp), .m1_rvalid(m1_rvalid), .m1_rready(m1_rready),
-        .s0_awaddr(s0_awaddr), .s0_awvalid(s0_awvalid), .s0_awready(s0_awready),
-        .s0_wdata(s0_wdata), .s0_wstrb(s0_wstrb), .s0_wvalid(s0_wvalid), .s0_wready(s0_wready),
+        .m1_araddr(m1_araddr), .m1_arlen(m1_arlen), .m1_arvalid(m1_arvalid), .m1_arready(m1_arready),
+        .m1_rdata(m1_rdata), .m1_rresp(m1_rresp), .m1_rlast(m1_rlast), .m1_rvalid(m1_rvalid), .m1_rready(m1_rready),
+        .s0_awaddr(s0_awaddr), .s0_awlen(s0_awlen), .s0_awvalid(s0_awvalid), .s0_awready(s0_awready),
+        .s0_wdata(s0_wdata), .s0_wstrb(s0_wstrb), .s0_wlast(s0_wlast), .s0_wvalid(s0_wvalid), .s0_wready(s0_wready),
         .s0_bresp(s0_bresp), .s0_bvalid(s0_bvalid), .s0_bready(s0_bready),
-        .s0_araddr(s0_araddr), .s0_arvalid(s0_arvalid), .s0_arready(s0_arready),
-        .s0_rdata(s0_rdata), .s0_rresp(s0_rresp), .s0_rvalid(s0_rvalid), .s0_rready(s0_rready),
+        .s0_araddr(s0_araddr), .s0_arlen(s0_arlen), .s0_arvalid(s0_arvalid), .s0_arready(s0_arready),
+        .s0_rdata(s0_rdata), .s0_rresp(s0_rresp), .s0_rlast(s0_rlast), .s0_rvalid(s0_rvalid), .s0_rready(s0_rready),
         .s1_awaddr(s1_awaddr), .s1_awvalid(s1_awvalid), .s1_awready(s1_awready),
         .s1_wdata(s1_wdata), .s1_wstrb(s1_wstrb), .s1_wvalid(s1_wvalid), .s1_wready(s1_wready),
         .s1_bresp(s1_bresp), .s1_bvalid(s1_bvalid), .s1_bready(s1_bready),
@@ -155,11 +162,11 @@ module soc_top (
     // ------------------------------------------------------------------
     axi_ram_slave #(.MEM_WORDS(32768), .AW_BITS(15)) u_ram (
         .clk(clk), .rst_n(rst_n),
-        .s_awaddr(s0_awaddr), .s_awvalid(s0_awvalid), .s_awready(s0_awready),
-        .s_wdata(s0_wdata), .s_wstrb(s0_wstrb), .s_wvalid(s0_wvalid), .s_wready(s0_wready),
+        .s_awaddr(s0_awaddr), .s_awlen(s0_awlen), .s_awvalid(s0_awvalid), .s_awready(s0_awready),
+        .s_wdata(s0_wdata), .s_wstrb(s0_wstrb), .s_wlast(s0_wlast), .s_wvalid(s0_wvalid), .s_wready(s0_wready),
         .s_bresp(s0_bresp), .s_bvalid(s0_bvalid), .s_bready(s0_bready),
-        .s_araddr(s0_araddr), .s_arvalid(s0_arvalid), .s_arready(s0_arready),
-        .s_rdata(s0_rdata), .s_rresp(s0_rresp), .s_rvalid(s0_rvalid), .s_rready(s0_rready)
+        .s_araddr(s0_araddr), .s_arlen(s0_arlen), .s_arvalid(s0_arvalid), .s_arready(s0_arready),
+        .s_rdata(s0_rdata), .s_rresp(s0_rresp), .s_rlast(s0_rlast), .s_rvalid(s0_rvalid), .s_rready(s0_rready)
     );
 
     axi_timer_slave #(.COUNTER_EN(1)) u_timer (
