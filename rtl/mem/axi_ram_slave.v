@@ -111,9 +111,12 @@ module axi_ram_slave #(
     wire r_hs  = s_rvalid && s_rready;
     wire r_adv = r_hs && (r_cnt != 8'd0);       // beat vua nhan khong phai beat cuoi
 
+    // Mot cong doc dong bo: dia chi chon truoc RAM, de Quartus suy ra M9K
+    // (hai lenh doc mem[] khac dia chi trong cung always se bi tach khoi M9K)
+    wire               r_en   = ar_hs || r_adv;
+    wire [AW_BITS-1:0] r_addr = ar_hs ? s_araddr[AW_BITS+1:2] : r_idx;
     always @(posedge clk) begin
-        if (ar_hs)      s_rdata <= mem[s_araddr[AW_BITS+1:2]];
-        else if (r_adv) s_rdata <= mem[r_idx];
+        if (r_en) s_rdata <= mem[r_addr];
     end
 
     always @(posedge clk or negedge rst_n) begin

@@ -39,7 +39,7 @@
 
 set_global_assignment -name FAMILY "Cyclone IV E"
 set_global_assignment -name DEVICE EP4CE115F29C7
-set_global_assignment -name TOP_LEVEL_ENTITY soc_top
+set_global_assignment -name TOP_LEVEL_ENTITY fpga_top
 set_global_assignment -name ORIGINAL_QUARTUS_VERSION 24.1STD.0
 set_global_assignment -name PROJECT_CREATION_TIME_DATE "19:37:45  APRIL 15, 2026"
 set_global_assignment -name LAST_QUARTUS_VERSION "24.1std.0 Lite Edition"
@@ -51,21 +51,50 @@ set_global_assignment -name NOMINAL_CORE_SUPPLY_VOLTAGE 1.2V
 set_global_assignment -name EDA_SIMULATION_TOOL "Questa Intel FPGA (Verilog)"
 set_global_assignment -name EDA_TIME_SCALE "1 ps" -section_id eda_simulation
 set_global_assignment -name EDA_OUTPUT_DATA_FORMAT "VERILOG HDL" -section_id eda_simulation
-set_global_assignment -name EDA_GENERATE_FUNCTIONAL_NETLIST OFF -section_id eda_board_design_timing
-set_global_assignment -name EDA_GENERATE_FUNCTIONAL_NETLIST OFF -section_id eda_board_design_symbol
-set_global_assignment -name EDA_GENERATE_FUNCTIONAL_NETLIST OFF -section_id eda_board_design_signal_integrity
-set_global_assignment -name EDA_GENERATE_FUNCTIONAL_NETLIST OFF -section_id eda_board_design_boundary_scan
 set_global_assignment -name POWER_PRESET_COOLING_SOLUTION "23 MM HEAT SINK WITH 200 LFPM AIRFLOW"
 set_global_assignment -name POWER_BOARD_THERMAL_MODEL "NONE (CONSERVATIVE)"
-set_global_assignment -name HEX_FILE ../sw/firmware.hex
+
+# ---- RTL (cung danh sach voi sim/run_regression.sh) ----
+set_global_assignment -name VERILOG_FILE ../rtl/core/alu.v
+set_global_assignment -name VERILOG_FILE ../rtl/core/control_unit.v
+set_global_assignment -name VERILOG_FILE ../rtl/core/decoder.v
+set_global_assignment -name VERILOG_FILE ../rtl/core/reg_file.v
+set_global_assignment -name VERILOG_FILE ../rtl/core/my_riscv_core.v
+set_global_assignment -name VERILOG_FILE ../rtl/bus/core_axi_bridge.v
+set_global_assignment -name VERILOG_FILE ../rtl/bus/axi_interconnect.v
+set_global_assignment -name VERILOG_FILE ../rtl/mem/axi_ram_slave.v
+set_global_assignment -name VERILOG_FILE ../rtl/periph/axi_timer_slave.v
+set_global_assignment -name VERILOG_FILE ../rtl/dma/axi_dma.v
+set_global_assignment -name VERILOG_FILE ../rtl/accel/accel_pe.v
+set_global_assignment -name VERILOG_FILE ../rtl/accel/accel_array.v
+set_global_assignment -name VERILOG_FILE ../rtl/accel/accel_buf.v
+set_global_assignment -name VERILOG_FILE ../rtl/accel/accel_core.v
+set_global_assignment -name VERILOG_FILE ../rtl/accel/axi_accel.v
 set_global_assignment -name VERILOG_FILE ../rtl/soc_top.v
-set_global_assignment -name VERILOG_FILE ../rtl/dma/dma_controller.v
-set_global_assignment -name VERILOG_FILE ../rtl/bus/bus_arbiter.v
-set_global_assignment -name VERILOG_FILE ../rtl/core/picorv32.v
+set_global_assignment -name VERILOG_FILE fpga_top.v
+set_global_assignment -name SDC_FILE soc_fpga.sdc
+
+# Firmware nap san vao RAM 128 KB (duong dan tinh tu thu muc fpga/)
+set_parameter -name RAM_INIT "../sw_test/accel/accel_test.hex"
+
+# Tong hop: uu tien toc do, cho phep Quartus suy ra M9K va bo nhan nhung
+set_global_assignment -name OPTIMIZATION_MODE "HIGH PERFORMANCE EFFORT"
+set_global_assignment -name TIMING_ANALYZER_MULTICORNER_ANALYSIS ON
+set_global_assignment -name NUM_PARALLEL_PROCESSORS ALL
+
+# ---- Chan DE2-115 ----
+set_location_assignment PIN_Y2  -to CLOCK_50
+set_location_assignment PIN_M23 -to KEY[0]
+set_location_assignment PIN_G19 -to LEDR[0]
+set_location_assignment PIN_F19 -to LEDR[1]
+set_location_assignment PIN_E21 -to LEDG[0]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to CLOCK_50
+set_instance_assignment -name IO_STANDARD "2.5 V" -to KEY[0]
+set_instance_assignment -name IO_STANDARD "2.5 V" -to LEDR[0]
+set_instance_assignment -name IO_STANDARD "2.5 V" -to LEDR[1]
+set_instance_assignment -name IO_STANDARD "2.5 V" -to LEDG[0]
+
 set_global_assignment -name PARTITION_NETLIST_TYPE SOURCE -section_id Top
 set_global_assignment -name PARTITION_FITTER_PRESERVATION_LEVEL PLACEMENT_AND_ROUTING -section_id Top
 set_global_assignment -name PARTITION_COLOR 16764057 -section_id Top
-set_location_assignment PIN_Y2 -to clk
-set_location_assignment PIN_M23 -to rst_n
-set_location_assignment PIN_G19 -to debug_done
 set_instance_assignment -name PARTITION_HIERARCHY root_partition -to | -section_id Top
