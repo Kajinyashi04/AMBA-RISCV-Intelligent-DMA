@@ -1,4 +1,6 @@
 To,Direction,Location
-clk,Input,PIN_Y2
-rst_n,Input,PIN_M23
-debug_done,Output,PIN_G19
+CLOCK_50,Input,PIN_Y2
+KEY[0],Input,PIN_M23
+LEDR[0],Output,PIN_G19
+LEDR[1],Output,PIN_F19
+LEDG[0],Output,PIN_E21

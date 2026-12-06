@@ -10,7 +10,9 @@
 //   Cong stream cua DMA noi voi accelerator: DMA m_axis -> accel (anh vao),
 //   accel m_axis -> DMA s_axis (ket qua). Dung o DMA MODE = 2 va CTRL.SRC_PIO = 0.
 // =============================================================================
-module soc_top (
+module soc_top #(
+    parameter RAM_INIT = ""   // file hex nap san vao RAM khi tong hop FPGA (rong = khong nap)
+) (
     input  wire clk,
     input  wire rst_n,
     output wire bus_err,      // 1 = co transaction tra loi (DECERR); dinh toi khi reset
@@ -160,7 +162,7 @@ module soc_top (
     // ------------------------------------------------------------------
     // Slaves
     // ------------------------------------------------------------------
-    axi_ram_slave #(.MEM_WORDS(32768), .AW_BITS(15)) u_ram (
+    axi_ram_slave #(.MEM_WORDS(32768), .AW_BITS(15), .INIT_FILE(RAM_INIT)) u_ram (
         .clk(clk), .rst_n(rst_n),
         .s_awaddr(s0_awaddr), .s_awlen(s0_awlen), .s_awvalid(s0_awvalid), .s_awready(s0_awready),
         .s_wdata(s0_wdata), .s_wstrb(s0_wstrb), .s_wlast(s0_wlast), .s_wvalid(s0_wvalid), .s_wready(s0_wready),

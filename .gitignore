@@ -1,3 +1,10 @@
 __pycache__/
 *.pyc
 build/
+
+# Quartus
+fpga/db/
+fpga/incremental_db/
+fpga/output_files/
+fpga/*.qws
+fpga/greybox_tmp/
