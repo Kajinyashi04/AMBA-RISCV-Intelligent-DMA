@@ -1,7 +1,7 @@
 `timescale 1ns/1ps
 // =============================================================================
 // core_axi_bridge : cong native (mem_valid/mem_ready) cua my_riscv_core
-//                   -> AXI4-Lite master
+//                   -> AXI4 master, moi transaction 1 beat (AxLEN = 0, WLAST = 1)
 //   - Core giu mem_valid + addr/wdata/wstrb dung yen toi khi thay mem_ready,
 //     nen noi thang payload ra AXI van dung quy tac "payload dung yen".
 //   - mem_ready la xung 1 cycle (core ha mem_valid ngay canh clock thay ready).
@@ -21,20 +21,24 @@ module core_axi_bridge (
 
     // Phia AXI4-Lite master
     output wire [31:0] m_awaddr,
+    output wire [7:0]  m_awlen,          // luon 0: core chi doc/ghi 1 beat
     output wire        m_awvalid,
     input  wire        m_awready,
     output wire [31:0] m_wdata,
     output wire [3:0]  m_wstrb,
+    output wire        m_wlast,          // luon 1
     output wire        m_wvalid,
     input  wire        m_wready,
     input  wire [1:0]  m_bresp,
     input  wire        m_bvalid,
     output wire        m_bready,
     output wire [31:0] m_araddr,
+    output wire [7:0]  m_arlen,          // luon 0
     output wire        m_arvalid,
     input  wire        m_arready,
     input  wire [31:0] m_rdata,
     input  wire [1:0]  m_rresp,
+    input  wire        m_rlast,          // khong dung (moi lan doc 1 beat)
     input  wire        m_rvalid,
     output wire        m_rready,
 
@@ -55,6 +59,9 @@ module core_axi_bridge (
     assign m_wdata  = mem_wdata;
     assign m_wstrb  = mem_wstrb;
     assign m_araddr = mem_addr;
+    assign m_awlen  = 8'd0;
+    assign m_arlen  = 8'd0;
+    assign m_wlast  = 1'b1;
 
     // valid chi lay tu thanh ghi / trang thai, khong phu thuoc ready
     assign m_awvalid = (state == S_WRITE) && aw_pend;

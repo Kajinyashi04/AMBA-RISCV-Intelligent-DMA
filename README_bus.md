@@ -1,44 +1,39 @@
-# Bus AXI4-Lite cho SoC (thay bus_arbiter.v)
+# Bus AXI4 cho SoC
 
-Thiet ke theo tai lieu "Thiet ke bus AXI4-Lite cho SoC". Core giu nguyen, khong sua dong nao.
+Bus chung 2 master x 4 slave. RAM noi bang AXI4 co burst INCR; cac slave thanh ghi (DMA, timer, accelerator) van la AXI4-Lite phia sau interconnect. Core giu nguyen, khong sua dong nao.
 
-## File moi / doi
+## File
 | File | Noi dung |
 |---|---|
-| rtl/mem/axi_ram_slave.v | RAM 64 KB, AXI4-Lite slave, ghi theo byte, doc tre 1 cycle |
-| rtl/bus/core_axi_bridge.v | Cong native cua core -> AXI4-Lite master, co bus_err |
-| rtl/bus/axi_lite_interconnect.v | 2 master x 4 slave, round-robin, giu grant toi het transaction, default slave DECERR |
-| rtl/periph/axi_timer_slave.v | Cycle counter tai 0x5000_0000 (COUNTER_EN=0 thanh stub doc ra 0) |
-| rtl/soc_top.v | Viet lai: chi con day noi. Them output bus_err |
-| rtl/bus/bus_arbiter.v | Xoa |
-| sim/axi_lite_master_bfm.v | Master gia lap, task write/read, chinh do tre tung kenh |
-| sim/axi_lite_checker.v | Kiem tra valid giu nguyen + payload dung yen + valid = 0 khi reset |
-| sim/tb_axi_ram.v, sim/soc_step2.v, sim/tb_interconnect.v | Test buoc 1, 2, 3 |
-| sim/tb_isa.v, sw_test/ | ISA test 15 muc, sua duong dan sang uut.u_ram.mem |
-| sim/run_regression.sh | Chay ca 4 buoc bang iverilog |
+| rtl/mem/axi_ram_slave.v | RAM, AXI4 slave, burst INCR (AxLEN toi 255), ghi theo byte, doc 1 beat/cycle |
+| rtl/bus/core_axi_bridge.v | Cong native cua core -> AXI4 master 1 beat (AxLEN = 0, WLAST = 1), co bus_err |
+| rtl/bus/axi_interconnect.v | 2 master x 4 slave, round-robin (M1 uu tien khi m1_hiprio = 1), giu grant toi B hoac beat R co RLAST. Default slave: DECERR cho dia chi khong ton tai, SLVERR cho burst toi slave AXI4-Lite. Tu tao RLAST = 1 cho slave Lite |
+| rtl/dma/axi_dma.v | Master M1: burst toi 16 beat, khong vuot moc 4 KB, FIFO 32 word moi chieu |
+| rtl/periph/axi_timer_slave.v | Cycle counter tai 0x5000_0000 (AXI4-Lite) |
+| sim/axi4_master_bfm.v | Master gia lap AXI4: write/read 1 beat, write_burst/read_burst, ngat valid/ready ngau nhien (w_gap, r_gap) |
+| sim/axi4_checker.v | Checker AXI4: valid giu nguyen, payload dung yen (ca AxLEN, xLAST), WLAST/RLAST dung beat, khong vuot 4 KB, dem so burst |
+| sim/axi_lite_master_bfm.v, sim/axi_lite_checker.v | BFM / checker AXI4-Lite cho cac slave thanh ghi |
 
-## Ket qua (iverilog 12)
-| Buoc | Ket qua |
-|---|---|
-| 1 tb_axi_ram | 7/7 PASS, 0 vi pham giao thuc |
-| 2 core + bridge + RAM | 14/15 (T12 fail vi chua co timer, dung du kien), 17 419 cycle |
-| 3 tb_interconnect | 5/5 PASS (2 x 100 transaction song song, round-robin, DECERR, ghi+doc cung luc, checker) |
-| 4 soc_top | 15/15 PASS, bus_err = 0, 21 212 cycle |
+## Ban do dia chi
+| Slave | Dia chi | Giao thuc |
+|---|---|---|
+| S0 RAM 128 KB | 0x0000_0000 - 0x0001_FFFF | AXI4, burst |
+| S1 DMA | 0x4000_0000 | AXI4-Lite |
+| S2 Timer | 0x5000_0000 | AXI4-Lite |
+| S3 Accelerator | 0x6000_0000 | AXI4-Lite |
 
-So cycle chay ISA test: bus cu 13 616 -> them bridge 17 419 -> them interconnect 21 212.
-Phan tang la cycle handshake AXI (bridge) + 1 cycle chon master/slave moi transaction (interconnect).
+## Chay
+    sh sim/run_regression.sh
 
-## Chay bang Questa (tu thu muc goc repo)
+Questa (tu thu muc goc repo):
+
     vlib work
-    vlog rtl/soc_top.v rtl/core/*.v rtl/bus/*.v rtl/mem/*.v rtl/periph/*.v sim/tb_isa.v
-    vsim -c tb_isa -do "run -all; quit -f"
-
-    vlog rtl/bus/axi_lite_interconnect.v rtl/mem/axi_ram_slave.v rtl/periph/axi_timer_slave.v \
-         sim/axi_lite_master_bfm.v sim/axi_lite_checker.v sim/tb_interconnect.v
+    vlog rtl/bus/axi_interconnect.v rtl/mem/axi_ram_slave.v rtl/periph/axi_timer_slave.v \
+         sim/axi_lite_master_bfm.v sim/axi_lite_checker.v sim/axi4_master_bfm.v sim/axi4_checker.v \
+         sim/tb_interconnect.v
     vsim -c tb_interconnect -do "run -all; quit -f"
 
 ## Luu y
-- M1 (DMA) tam buoc valid = 0. tb_soc.v / VP_DMA_01 khong chay voi soc_top moi cho toi khi viet lai DMA o T3.
-  rtl/dma/dma_controller.v van con trong repo nhung khong duoc soc_top dung.
-- Mutation check: bo chan in_wr o m0_awready trong interconnect -> tb_interconnect treo (bat duoc loi).
+- Moi beat 4 byte, chi burst INCR. Master chiu trach nhiem khong de burst vuot moc 4 KB (DMA da tu cat).
+- Moi luc chi mot transaction tren bus, nen RAM va default slave chi can mot burst dang cho.
 - Duong to hop m_rvalid -> mem_ready ve core: on o 50 MHz; neu Quartus bao timing thi them mot tang thanh ghi o bridge.

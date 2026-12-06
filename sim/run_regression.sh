@@ -3,10 +3,11 @@
 set -e
 RTL="rtl/soc_top.v rtl/core/*.v rtl/bus/*.v rtl/mem/*.v rtl/periph/*.v rtl/dma/*.v rtl/accel/*.v"
 BFM="sim/axi_lite_master_bfm.v sim/axi_lite_checker.v"
+BFM4="sim/axi4_master_bfm.v sim/axi4_checker.v"
 mkdir -p build
 
 echo "=== Buoc 1: tb_axi_ram ==="
-iverilog -g2012 -o build/ram.vvp rtl/mem/axi_ram_slave.v $BFM sim/tb_axi_ram.v
+iverilog -g2012 -o build/ram.vvp rtl/mem/axi_ram_slave.v $BFM4 sim/tb_axi_ram.v
 vvp -n build/ram.vvp | grep -v WARNING
 
 echo "=== Buoc 2: tb_isa voi core + bridge + RAM (T12 fail la binh thuong) ==="
@@ -14,7 +15,7 @@ iverilog -g2012 -DSTEP2 -o build/step2.vvp rtl/core/*.v rtl/bus/core_axi_bridge.
 vvp -n build/step2.vvp | grep -v WARNING
 
 echo "=== Buoc 3: tb_interconnect ==="
-iverilog -g2012 -o build/ic.vvp rtl/bus/axi_lite_interconnect.v rtl/mem/axi_ram_slave.v rtl/periph/axi_timer_slave.v $BFM sim/tb_interconnect.v
+iverilog -g2012 -o build/ic.vvp rtl/bus/axi_interconnect.v rtl/mem/axi_ram_slave.v rtl/periph/axi_timer_slave.v $BFM $BFM4 sim/tb_interconnect.v
 vvp -n build/ic.vvp | grep -v WARNING
 
 echo "=== Buoc 4: tb_isa voi soc_top ==="
@@ -22,11 +23,11 @@ iverilog -g2012 -o build/top.vvp $RTL sim/tb_isa.v
 vvp -n build/top.vvp | grep -v WARNING
 
 echo "=== DMA: tb_axi_dma ==="
-iverilog -g2012 -o build/dma.vvp rtl/bus/axi_lite_interconnect.v rtl/mem/axi_ram_slave.v rtl/periph/axi_timer_slave.v rtl/dma/axi_dma.v $BFM sim/tb_axi_dma.v
+iverilog -g2012 -o build/dma.vvp rtl/bus/axi_interconnect.v rtl/mem/axi_ram_slave.v rtl/periph/axi_timer_slave.v rtl/dma/axi_dma.v $BFM $BFM4 sim/tb_axi_dma.v
 vvp -n build/dma.vvp | grep -v WARNING
 
 echo "=== DMA: tb_dma_soc (firmware sw_test/dma/dma_test.hex tren core) ==="
-iverilog -g2012 -o build/dmasoc.vvp $RTL sim/tb_dma_soc.v
+iverilog -g2012 -o build/dmasoc.vvp $RTL sim/axi4_checker.v sim/tb_dma_soc.v
 vvp -n build/dmasoc.vvp | grep -v WARNING
 
 echo "=== VP_DMA_01: tb_soc (sw/firmware.hex, che do threshold) ==="
@@ -60,5 +61,5 @@ iverilog -g2012 -o build/xa.vvp rtl/accel/*.v $BFM sim/tb_axi_accel.v
 vvp -n build/xa.vvp | grep -v WARNING
 
 echo "=== Accelerator A5: tb_accel_soc (firmware do cau hinh A / B / C) ==="
-iverilog -g2012 -o build/accsoc.vvp $RTL sim/tb_accel_soc.v
+iverilog -g2012 -o build/accsoc.vvp $RTL sim/axi4_checker.v sim/tb_accel_soc.v
 vvp -n build/accsoc.vvp | grep -v WARNING

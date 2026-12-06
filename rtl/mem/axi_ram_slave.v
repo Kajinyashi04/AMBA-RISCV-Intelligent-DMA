@@ -1,10 +1,15 @@
 `timescale 1ns/1ps
 // =============================================================================
-// axi_ram_slave : RAM on-chip voi giao dien AXI4-Lite slave
+// axi_ram_slave : RAM on-chip voi giao dien AXI4 slave, ho tro burst INCR
 //   - MEM_WORDS word 32-bit (mac dinh 16384 = 64 KB; soc_top dung 32768 = 128 KB)
-//   - Ghi theo byte (wstrb), AW va W co the den cung luc hoac lech nhau
-//   - Doc tre 1 cycle sau handshake AR
+//   - Moi beat 4 byte (AxSIZE = 2), burst INCR, AxLEN 0..255 (DMA dung toi 15)
+//   - Ghi theo byte (wstrb). W chi duoc nhan cung luc hoac sau AW (slave cho
+//     AWVALID roi moi bat WREADY, AXI cho phep). Ket thuc burst ghi theo WLAST.
+//   - Doc: beat dau ra 1 cycle sau handshake AR, cac beat sau lien tiep moi
+//     cycle neu master giu RREADY (doc truoc dia chi ke tiep, chot rdata khi
+//     master chua nhan)
 //   - bresp / rresp luon OKAY (2'b00)
+//   - Master AXI4-Lite noi vao duoc: chi can AxLEN = 0 va WLAST = 1
 // =============================================================================
 module axi_ram_slave #(
     parameter MEM_WORDS = 16384,
@@ -16,11 +21,13 @@ module axi_ram_slave #(
 
     // AW
     input  wire [31:0] s_awaddr,
+    input  wire [7:0]  s_awlen,
     input  wire        s_awvalid,
     output wire        s_awready,
     // W
     input  wire [31:0] s_wdata,
     input  wire [3:0]  s_wstrb,
+    input  wire        s_wlast,
     input  wire        s_wvalid,
     output wire        s_wready,
     // B
@@ -29,11 +36,13 @@ module axi_ram_slave #(
     input  wire        s_bready,
     // AR
     input  wire [31:0] s_araddr,
+    input  wire [7:0]  s_arlen,
     input  wire        s_arvalid,
     output wire        s_arready,
     // R
     output reg  [31:0] s_rdata,
     output wire [1:0]  s_rresp,
+    output reg         s_rlast,
     output reg         s_rvalid,
     input  wire        s_rready
 );
@@ -46,73 +55,85 @@ module axi_ram_slave #(
 
     // ------------------------------------------------------------------
     // Duong ghi
+    //   w_act = 1: da nhan AW, dang nhan cac beat W (w_idx = dia chi beat ke tiep)
     // ------------------------------------------------------------------
-    reg              aw_got, w_got;
-    reg [AW_BITS-1:0] aw_idx;
-    reg [31:0]       w_data;
-    reg [3:0]        w_strb;
+    reg               w_act;
+    reg [AW_BITS-1:0] w_idx;
 
-    assign s_awready = !aw_got && !s_bvalid;
-    assign s_wready  = !w_got  && !s_bvalid;
+    assign s_awready = !w_act && !s_bvalid;
+    assign s_wready  = (w_act || s_awvalid) && !s_bvalid;
     assign s_bresp   = 2'b00;
 
     wire aw_hs = s_awvalid && s_awready;
     wire w_hs  = s_wvalid  && s_wready;
-
-    // Gia tri "hien hanh" (lay tu thanh ghi neu da chot, hoac tu bus neu vua handshake)
-    wire              have_aw  = aw_got || aw_hs;
-    wire              have_w   = w_got  || w_hs;
-    wire [AW_BITS-1:0] cur_idx  = aw_got ? aw_idx : s_awaddr[AW_BITS+1:2];
-    wire [31:0]       cur_data = w_got  ? w_data : s_wdata;
-    wire [3:0]        cur_strb = w_got  ? w_strb : s_wstrb;
-    wire              do_write = have_aw && have_w && !s_bvalid;
+    wire [AW_BITS-1:0] cur_idx = w_act ? w_idx : s_awaddr[AW_BITS+1:2];
 
     // Mang nho: khong reset de Quartus suy ra M9K co byte enable
     always @(posedge clk) begin
-        if (do_write) begin
-            if (cur_strb[0]) mem[cur_idx][7:0]   <= cur_data[7:0];
-            if (cur_strb[1]) mem[cur_idx][15:8]  <= cur_data[15:8];
-            if (cur_strb[2]) mem[cur_idx][23:16] <= cur_data[23:16];
-            if (cur_strb[3]) mem[cur_idx][31:24] <= cur_data[31:24];
+        if (w_hs) begin
+            if (s_wstrb[0]) mem[cur_idx][7:0]   <= s_wdata[7:0];
+            if (s_wstrb[1]) mem[cur_idx][15:8]  <= s_wdata[15:8];
+            if (s_wstrb[2]) mem[cur_idx][23:16] <= s_wdata[23:16];
+            if (s_wstrb[3]) mem[cur_idx][31:24] <= s_wdata[31:24];
         end
     end
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
-            aw_got   <= 1'b0;
-            w_got    <= 1'b0;
+            w_act    <= 1'b0;
+            w_idx    <= {AW_BITS{1'b0}};
             s_bvalid <= 1'b0;
-            aw_idx   <= {AW_BITS{1'b0}};
-            w_data   <= 32'h0;
-            w_strb   <= 4'h0;
         end else begin
-            if (do_write) begin
-                // Da du AW + W: ghi xong trong cycle nay, tra B o cycle sau
-                aw_got   <= 1'b0;
-                w_got    <= 1'b0;
-                s_bvalid <= 1'b1;
-            end else begin
-                if (aw_hs) begin aw_got <= 1'b1; aw_idx <= s_awaddr[AW_BITS+1:2]; end
-                if (w_hs)  begin w_got  <= 1'b1; w_data <= s_wdata; w_strb <= s_wstrb; end
-                if (s_bvalid && s_bready) s_bvalid <= 1'b0;
+            if (w_hs) begin
+                w_idx <= cur_idx + 1'b1;
+                if (s_wlast) begin w_act <= 1'b0; s_bvalid <= 1'b1; end   // B o cycle sau
+                else               w_act <= 1'b1;
+            end else if (aw_hs) begin
+                w_act <= 1'b1;
+                w_idx <= s_awaddr[AW_BITS+1:2];
             end
+            if (s_bvalid && s_bready) s_bvalid <= 1'b0;
         end
     end
 
     // ------------------------------------------------------------------
     // Duong doc
+    //   r_cnt = so beat con lai SAU beat dang nam tren bus
+    //   r_idx = dia chi beat ke tiep se doc
     // ------------------------------------------------------------------
+    reg [7:0]         r_cnt;
+    reg [AW_BITS-1:0] r_idx;
+
     assign s_arready = !s_rvalid;
     assign s_rresp   = 2'b00;
 
+    wire ar_hs = s_arvalid && s_arready;
+    wire r_hs  = s_rvalid && s_rready;
+    wire r_adv = r_hs && (r_cnt != 8'd0);       // beat vua nhan khong phai beat cuoi
+
     always @(posedge clk) begin
-        if (s_arvalid && s_arready) s_rdata <= mem[s_araddr[AW_BITS+1:2]];
+        if (ar_hs)      s_rdata <= mem[s_araddr[AW_BITS+1:2]];
+        else if (r_adv) s_rdata <= mem[r_idx];
     end
 
     always @(posedge clk or negedge rst_n) begin
-        if (!rst_n)                        s_rvalid <= 1'b0;
-        else if (s_arvalid && s_arready)   s_rvalid <= 1'b1;
-        else if (s_rvalid && s_rready)     s_rvalid <= 1'b0;
+        if (!rst_n) begin
+            s_rvalid <= 1'b0; s_rlast <= 1'b0;
+            r_cnt <= 8'd0; r_idx <= {AW_BITS{1'b0}};
+        end else if (ar_hs) begin
+            s_rvalid <= 1'b1;
+            s_rlast  <= (s_arlen == 8'd0);
+            r_cnt    <= s_arlen;
+            r_idx    <= s_araddr[AW_BITS+1:2] + 1'b1;
+        end else if (r_hs) begin
+            if (r_cnt == 8'd0) begin
+                s_rvalid <= 1'b0; s_rlast <= 1'b0;
+            end else begin
+                r_cnt   <= r_cnt - 8'd1;
+                r_idx   <= r_idx + 1'b1;
+                s_rlast <= (r_cnt == 8'd1);
+            end
+        end
     end
 
 endmodule
