@@ -94,6 +94,7 @@ module soc_top (
     // ------------------------------------------------------------------
     // DMA: master o M1, thanh ghi o S1, stream noi voi accelerator
     // ------------------------------------------------------------------
+    wire dma_hiprio;                 // DMA dang chay voi CTRL.PRIO = 1
     axi_dma u_dma (
         .clk(clk), .rst_n(rst_n),
         .s_awaddr(s1_awaddr), .s_awvalid(s1_awvalid), .s_awready(s1_awready),
@@ -108,6 +109,7 @@ module soc_top (
         .m_rdata(m1_rdata), .m_rresp(m1_rresp), .m_rvalid(m1_rvalid), .m_rready(m1_rready),
         .m_axis_tdata(d2a_tdata), .m_axis_tvalid(d2a_tvalid), .m_axis_tready(d2a_tready),
         .s_axis_tdata(a2d_tdata), .s_axis_tvalid(a2d_tvalid), .s_axis_tready(a2d_tready),
+        .hiprio_o(dma_hiprio),
         .done_o(debug_done)
     );
 
@@ -115,7 +117,7 @@ module soc_top (
     // Interconnect
     // ------------------------------------------------------------------
     axi_lite_interconnect u_ic (
-        .clk(clk), .rst_n(rst_n),
+        .clk(clk), .rst_n(rst_n), .m1_hiprio(dma_hiprio),
         .m0_awaddr(m0_awaddr), .m0_awvalid(m0_awvalid), .m0_awready(m0_awready),
         .m0_wdata(m0_wdata), .m0_wstrb(m0_wstrb), .m0_wvalid(m0_wvalid), .m0_wready(m0_wready),
         .m0_bresp(m0_bresp), .m0_bvalid(m0_bvalid), .m0_bready(m0_bready),

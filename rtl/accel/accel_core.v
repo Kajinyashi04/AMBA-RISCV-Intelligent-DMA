@@ -8,6 +8,12 @@
 //   Cau hinh duoc chot luc start: cfg_h, cfg_w (3..64, H*W <= 4096),
 //   cfg_pad (1 = padding same), cfg_relu.
 //
+//   Nap anh chong len luc tinh: sau 576 + 16 + 16 word dau, core vao COMPUTE
+//   ngay, va anh van tiep tuc vao bo dem (xload = 1). Bo sinh dia chi chi phat
+//   mot tap khi pixel no can da nam trong bo dem (gaddr < n_ld); neu chua co,
+//   no phat mot o trong (valid = 0) va dung lai cho, con phan sau cua duong ong
+//   van chay tiep de day ket qua ra FIFO.
+//
 //   Duong ong pha COMPUTE (tat ca dung chung en = !fifo_full trong COMPUTE/DRAIN):
 //     sinh dia chi (y, x, t) -> doc bo dem (1 cycle) -> mang 16x16 (31 cycle)
 //     -> cong don 9 tap + bias -> requant 2 tang -> FIFO ra 16 x 128 bit
@@ -44,7 +50,7 @@ module accel_core (
     localparam PW = 20;
 
     localparam P_IDLE = 4'd0, P_LOAD_W = 4'd1, P_LOAD_B = 4'd2, P_LOAD_Q = 4'd3,
-               P_LOAD_X = 4'd4, P_COMPUTE = 4'd5, P_DRAIN = 4'd6, P_DONE = 4'd7;
+               P_COMPUTE = 4'd5, P_DRAIN = 4'd6, P_DONE = 4'd7;
 
     reg [3:0]  ph;
     assign phase = ph;
@@ -57,10 +63,14 @@ module accel_core (
     reg [12:0] n_out;                 // Ho*Wo
 
     // ---------------- Pha nap ----------------
-    reg [13:0] k;                     // dem word trong pha hien tai
+    reg [13:0] k;                     // dem word trong pha hien tai / cua anh
+    reg        xload;                 // dang nap anh (chong len COMPUTE)
+    reg [12:0] n_ld;                  // so pixel da ghi xong vao bo dem
     wire       in_hs   = s_tvalid && s_tready;
-    wire       loading = (ph == P_LOAD_W) || (ph == P_LOAD_B) || (ph == P_LOAD_Q) || (ph == P_LOAD_X);
+    wire       load_p  = (ph == P_LOAD_W) || (ph == P_LOAD_B) || (ph == P_LOAD_Q);
+    wire       loading = load_p || xload;
     assign s_tready = loading;
+    wire       x_we    = xload && in_hs && (k[1:0] == 2'd3);
 
     reg signed [31:0] bias [0:15];
     reg        [15:0] qm   [0:15];
@@ -83,6 +93,9 @@ module accel_core (
     wire inb = (iy >= 0) && (iy < $signed({2'b00, H})) && (ix >= 0) && (ix < $signed({2'b00, W}));
     wire [11:0] gaddr = iy[5:0] * W + ix[6:0];
     wire gen_last_pt  = (gt == 4'd8) && (gx == Wo - 1) && (gy == Ho - 1);
+    // Tap nam ngoai anh (padding) khong can du lieu; tap trong anh can pixel da nap
+    wire gen_ok       = !inb || ({1'b0, gaddr} < n_ld);
+    wire gen_go       = gen_on && gen_ok;
 
     // Tang doc bo dem: metadata di kem du lieu doc (tre 1 cycle)
     reg        r_valid, r_zero, r_last;
@@ -91,7 +104,7 @@ module accel_core (
 
     accel_buf u_buf (
         .clk(clk),
-        .we(ph == P_LOAD_X && in_hs && k[1:0] == 2'd3),
+        .we(x_we),
         .wa(k[13:2]), .wd({s_tdata, xpack}),
         .re(en), .ra(gaddr), .rd(buf_rd));
 
@@ -146,7 +159,7 @@ module accel_core (
         if (!rst_n) begin
             ph <= P_IDLE; done <= 1'b0; k <= 14'd0;
             H <= 7'd3; W <= 7'd3; Ho <= 7'd1; Wo <= 7'd1; pad <= 1'b0; relu <= 1'b0;
-            n_pix <= 13'd9; n_out <= 13'd1; xpack <= 96'd0;
+            n_pix <= 13'd9; n_out <= 13'd1; xpack <= 96'd0; xload <= 1'b0; n_ld <= 13'd0;
             gen_on <= 1'b0; gy <= 7'd0; gx <= 7'd0; ky <= 2'd0; kx <= 2'd0; gt <= 4'd0;
             r_valid <= 1'b0; r_zero <= 1'b0; r_last <= 1'b0; r_tap <= 4'd0;
             acc_first <= 1'b1; fin_valid <= 1'b0; p1_valid <= 1'b0; p2_valid <= 1'b0; p2_data <= 128'd0;
@@ -166,7 +179,7 @@ module accel_core (
                     Wo <= cfg_pad ? cfg_w : cfg_w - 7'd2;
                     n_pix <= cfg_h * cfg_w;
                     n_out <= cfg_pad ? cfg_h * cfg_w : (cfg_h - 7'd2) * (cfg_w - 7'd2);
-                    n_sent <= 13'd0;
+                    n_sent <= 13'd0; xload <= 1'b0; n_ld <= 13'd0;
                     cyc_compute <= 32'd0; cyc_wait_in <= 32'd0; cyc_stall_out <= 32'd0; cyc_total <= 32'd0;
                 end
                 P_LOAD_W: if (in_hs) begin
@@ -179,16 +192,12 @@ module accel_core (
                 P_LOAD_Q: if (in_hs) begin
                     qm[k[3:0]] <= s_tdata[15:0];
                     qs[k[3:0]] <= s_tdata[20:16];
-                    if (k == 14'd15) begin k <= 14'd0; ph <= P_LOAD_X; end else k <= k + 14'd1;
-                end
-                P_LOAD_X: if (in_hs) begin
-                    xpack <= {s_tdata, xpack[95:32]};
-                    if (k == {n_pix - 13'd1, 2'b11}) begin
-                        k <= 14'd0; ph <= P_COMPUTE;
+                    if (k == 14'd15) begin
+                        k <= 14'd0; ph <= P_COMPUTE; xload <= 1'b1;
                         gen_on <= 1'b1; gy <= 7'd0; gx <= 7'd0; ky <= 2'd0; kx <= 2'd0; gt <= 4'd0;
                     end else k <= k + 14'd1;
                 end
-                P_COMPUTE: if (en && gen_last_pt) begin
+                P_COMPUTE: if (en && gen_go && gen_last_pt) begin
                     gen_on <= 1'b0; ph <= P_DRAIN;
                 end
                 P_DRAIN: if (f_pop && n_sent == n_out - 13'd1) begin
@@ -197,19 +206,30 @@ module accel_core (
                 default: ph <= P_IDLE;
             endcase
 
+            // ---------------- Nap anh (chay song song voi COMPUTE) ----------------
+            if (xload && in_hs) begin
+                xpack <= {s_tdata, xpack[95:32]};
+                if (k == {n_pix - 13'd1, 2'b11}) begin k <= 14'd0; xload <= 1'b0; end
+                else k <= k + 14'd1;
+            end
+            if (x_we) n_ld <= n_ld + 13'd1;
+
             // ---------------- Bo dem hieu nang ----------------
+            // wait_in: core muon du lieu vao nhung chua co (luc nap trong so, hoac
+            //          bo sinh dia chi phai cho pixel chua nap)
+            // compute: so cycle bo sinh dia chi phat duoc mot tap
             if (busy) cyc_total <= cyc_total + 32'd1;
-            if (loading && !s_tvalid) cyc_wait_in <= cyc_wait_in + 32'd1;
-            if (gen_on && en) cyc_compute <= cyc_compute + 32'd1;
+            if ((load_p && !s_tvalid) || (en && gen_on && !gen_ok)) cyc_wait_in <= cyc_wait_in + 32'd1;
+            if (en && gen_go) cyc_compute <= cyc_compute + 32'd1;
             if ((ph == P_COMPUTE || ph == P_DRAIN) && fifo_full) cyc_stall_out <= cyc_stall_out + 32'd1;
 
             // ---------------- Sinh dia chi (y, x, ky, kx) ----------------
             if (en) begin
-                r_valid <= gen_on;
+                r_valid <= gen_go;
                 r_zero  <= !inb;
                 r_tap   <= gt;
-                r_last  <= (gt == 4'd8);
-                if (gen_on && !gen_last_pt) begin
+                r_last  <= gen_go && (gt == 4'd8);
+                if (gen_go && !gen_last_pt) begin
                     if (gt == 4'd8) begin
                         gt <= 4'd0; ky <= 2'd0; kx <= 2'd0;
                         if (gx == Wo - 1) begin gx <= 7'd0; gy <= gy + 7'd1; end

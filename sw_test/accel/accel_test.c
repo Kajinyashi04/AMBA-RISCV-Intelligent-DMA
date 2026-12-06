@@ -1,7 +1,8 @@
 /* Do 3 cau hinh cua de tai tren SoC that:
  *   A: CPU tu tinh conv (RV32I khong co lenh nhan)
  *   B: accelerator, CPU nap/doc tung word qua DATA_IN / DATA_OUT (PIO)
- *   C: accelerator, DMA chay che do stream (CPU chi cau hinh roi cho)
+ *   C: accelerator, DMA chay che do stream voi CTRL.PRIO = 1 (CPU chi cau hinh roi cho);
+ *      C' giong C nhung PRIO = 0, CPU polling chia bus luan phien voi DMA
  * Ket qua: RES[i] = 1 PASS / 2 FAIL, PERF[i] = so cycle, DONE = 0xC0FFEE */
 #include <stdint.h>
 #include "conv_data.h"
@@ -95,15 +96,15 @@ static void pio_conv(const uint32_t *st, int nin, int nout, int H, int W, int pa
     for (int i = 0; i < nout; i++) OUT[i] = ACC_DOUT;
 }
 
-/* Cau hinh C: DMA stream */
-static void dma_conv(const uint32_t *st, int nin, int nout, int H, int W, int pad, int relu) {
+/* Cau hinh C: DMA stream. prio = 1: DMA duoc uu tien hon CPU tren bus (CTRL.PRIO) */
+static void dma_conv(const uint32_t *st, int nin, int nout, int H, int W, int pad, int relu, int prio) {
     ACC_SHAPE  = H | (W << 8);
     ACC_CTRL   = 1 | (pad << 2) | (relu << 3);               /* START, SRC_PIO = 0 */
     DMA_SRC    = (uint32_t)st;
     DMA_DST    = (uint32_t)OUT;
     DMA_LEN    = nin * 4;
     DMA_OUTLEN = nout * 4;
-    DMA_CTRL   = 1 | (2 << 1);                               /* START, MODE = stream */
+    DMA_CTRL   = 1 | (2 << 1) | (prio << 3);                 /* START, MODE = stream, PRIO */
     while (!(DMA_STATUS & 2)) { }
 }
 
@@ -119,14 +120,20 @@ void main(void) {
 
     /* C (DMA) */
     clear_out(SMALL_NOUT);
-    t0 = TIMER; dma_conv(SMALL_IN, SMALL_NIN, SMALL_NOUT, SMALL_H, SMALL_W, SMALL_PAD, SMALL_RELU); t1 = TIMER;
+    t0 = TIMER; dma_conv(SMALL_IN, SMALL_NIN, SMALL_NOUT, SMALL_H, SMALL_W, SMALL_PAD, SMALL_RELU, 1); t1 = TIMER;
     PERF[2] = t1 - t0; RES[2] = same(SMALL_EXP, SMALL_NOUT);
 
     clear_out(BIG_NOUT);
-    t0 = TIMER; dma_conv(BIG_IN, BIG_NIN, BIG_NOUT, BIG_H, BIG_W, BIG_PAD, BIG_RELU); t1 = TIMER;
+    t0 = TIMER; dma_conv(BIG_IN, BIG_NIN, BIG_NOUT, BIG_H, BIG_W, BIG_PAD, BIG_RELU, 1); t1 = TIMER;
     PERF[4] = t1 - t0; RES[4] = same(BIG_EXP, BIG_NOUT);
     PERF[5] = ACC_CYC_T; PERF[6] = ACC_CYC_C; PERF[7] = ACC_CYC_W; PERF[8] = ACC_CYC_S;
     PERF[9] = DMA_CYCLES;
+
+    /* C' (DMA, chia bus luan phien voi CPU dang polling) de so sanh */
+    clear_out(BIG_NOUT);
+    t0 = TIMER; dma_conv(BIG_IN, BIG_NIN, BIG_NOUT, BIG_H, BIG_W, BIG_PAD, BIG_RELU, 0); t1 = TIMER;
+    PERF[12] = t1 - t0; RES[5] = same(BIG_EXP, BIG_NOUT);
+    PERF[13] = ACC_CYC_T; PERF[14] = ACC_CYC_W;
 
     /* B (PIO) */
     clear_out(SMALL_NOUT);
