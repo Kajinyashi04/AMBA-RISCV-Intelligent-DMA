@@ -1,4 +1,7 @@
-# Tong hop FPGA: DE2-115 (EP4CE115F29C7), Quartus Prime 24.1 Lite
+# Tong hop FPGA: DE10-Standard (Cyclone V SX 5CSXFC6D6F31C6N), Quartus Prime 24.1 Lite
+
+Chi dung phan FPGA cua chip; khoi HPS (ARM Cortex-A9) de trong, khong can Platform Designer.
+Quartus Lite can co goi Cyclone V device support (thuong da cai san).
 
 ## Chay
 Mo `fpga/soc_fpga.qpf` trong Quartus roi bam Start Compilation, hoac dong lenh (tu thu muc fpga/):
@@ -9,29 +12,29 @@ Top la `fpga_top.v`: boc `soc_top`, dong bo reset tu KEY[0], ra 3 LED.
 
 | Chan | Chuc nang |
 |---|---|
-| CLOCK_50 (PIN_Y2) | Clock 50 MHz, SDC: `soc_fpga.sdc` |
-| KEY[0] (PIN_M23) | Reset (nhan = reset) |
-| LEDR[0] (PIN_G19) | DMA STATUS.DONE |
-| LEDR[1] (PIN_F19) | bus_err |
-| LEDG[0] (PIN_E21) | Nhip tim ~1,5 Hz |
+| CLOCK_50 (PIN_AF14) | Clock 50 MHz, SDC: `soc_fpga.sdc` |
+| KEY[0] (PIN_AJ4) | Reset (nhan = reset) |
+| LEDR[0] (PIN_AA24) | DMA STATUS.DONE |
+| LEDR[1] (PIN_AB23) | bus_err |
+| LEDR[2] (PIN_AC23) | Nhip tim ~1,5 Hz |
 
 RAM 128 KB duoc nap san `sw_test/accel/accel_test.hex` (tham so `RAM_INIT` trong qsf). Doi firmware: sua dong `set_parameter -name RAM_INIT` roi compile lai.
 
 ## Can lay gi tu bao cao
-- `output_files/soc_fpga.fit.summary`: Total logic elements, Total registers, Total memory bits, Embedded Multiplier 9-bit elements
-- `output_files/soc_fpga.sta.rpt` (hoac Timing Analyzer > Report Fmax Summary): Fmax cua clk50 o Slow 1200mV 85C, va 10 duong slack xau nhat
+- `output_files/soc_fpga.fit.summary`: Logic utilization (in ALMs), Total registers, Total block memory bits, Total RAM Blocks, Total DSP Blocks
+- `output_files/soc_fpga.sta.rpt` (hoac Timing Analyzer > Report Fmax Summary): Fmax cua clk50 o Slow 1100mV 85C, va 10 duong slack xau nhat
 - Fitter > Resource Section > Resource Utilization by Entity: tai nguyen cua tung khoi (cpu, u_dma, u_accel, u_ic, u_ram)
 
 ## Uoc luong truoc bang Yosys (chua phai so Quartus)
 Lay tu `yosys` (synth -run coarse, flatten) tren main sau PR #14:
 
-| Muc | Uoc luong | EP4CE115 co | Ghi chu |
+| Muc | Uoc luong | 5CSXFC6 co | Ghi chu |
 |---|---|---|---|
-| Flip-flop | ~36.300 | 114.480 LE | Chu yeu la 2.304 thanh ghi trong so 8 bit trong mang PE va FIFO ra 16 x 128 bit |
-| Bo nhan 9-bit | ~322 | 532 | 256 bo nhan 8x8 trong PE, 16 bo nhan 32x17 cho requant (moi bo 4 phan tu 9-bit) |
-| Bo nho | 5 khoi | 3,9 Mbit M9K | RAM 1 Mbit (128 M9K), buffer anh 512 Kbit (64 M9K); reg file va 2 FIFO DMA nho |
+| Flip-flop | ~36.300 | 41.910 ALM (4 FF/ALM) | Chu yeu la 2.304 thanh ghi trong so 8 bit trong mang PE va FIFO ra 16 x 128 bit |
+| Bo nhan | 256 nhan 8x8 + 16 nhan 32x17 | 112 khoi DSP | Moi khoi DSP lam duoc 3 nhan 9x9 hoac 2 nhan 18x18. Co the DSP het cho, Quartus se dung ALM cho phan con lai |
+| Bo nho | 5 khoi | 553 M10K | RAM 1 Mbit (~128 M10K), buffer anh 512 Kbit (~52-64 M10K); reg file va 2 FIFO DMA nho |
 
-Khong co latch. Yosys khong dung carry chain va DSP cho Cyclone IV nen khong dung so LE cua no; so LE that lay tu Quartus.
+Khong co latch. So ALM, DSP va Fmax that lay tu Quartus.
 
 ## Duong co the gay timing
 - Bo sinh dia chi trong `accel_core`: `gaddr = iy*W + ix` roi so voi `n_ld` de ra `gen_go`, ma `gen_go` lai dieu khien bo dem va dia chi doc buffer trong cung cycle
