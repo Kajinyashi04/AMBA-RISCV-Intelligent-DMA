@@ -37,8 +37,8 @@
 # -------------------------------------------------------------------------- #
 
 
-set_global_assignment -name FAMILY "Cyclone IV E"
-set_global_assignment -name DEVICE EP4CE115F29C7
+set_global_assignment -name FAMILY "Cyclone V"
+set_global_assignment -name DEVICE 5CSXFC6D6F31C6
 set_global_assignment -name TOP_LEVEL_ENTITY fpga_top
 set_global_assignment -name ORIGINAL_QUARTUS_VERSION 24.1STD.0
 set_global_assignment -name PROJECT_CREATION_TIME_DATE "19:37:45  APRIL 15, 2026"
@@ -77,22 +77,22 @@ set_global_assignment -name SDC_FILE soc_fpga.sdc
 # Firmware nap san vao RAM 128 KB (duong dan tinh tu thu muc fpga/)
 set_parameter -name RAM_INIT "../sw_test/accel/accel_test.hex"
 
-# Tong hop: uu tien toc do, cho phep Quartus suy ra M9K va bo nhan nhung
+# Tong hop: uu tien toc do, cho phep Quartus suy ra M10K va DSP
 set_global_assignment -name OPTIMIZATION_MODE "HIGH PERFORMANCE EFFORT"
 set_global_assignment -name TIMING_ANALYZER_MULTICORNER_ANALYSIS ON
 set_global_assignment -name NUM_PARALLEL_PROCESSORS ALL
 
-# ---- Chan DE2-115 ----
-set_location_assignment PIN_Y2  -to CLOCK_50
-set_location_assignment PIN_M23 -to KEY[0]
-set_location_assignment PIN_G19 -to LEDR[0]
-set_location_assignment PIN_F19 -to LEDR[1]
-set_location_assignment PIN_E21 -to LEDG[0]
+# ---- Chan DE10-Standard (Cyclone V SX 5CSXFC6D6F31C6N), theo DE10-Standard User Manual ----
+set_location_assignment PIN_AF14 -to CLOCK_50
+set_location_assignment PIN_AJ4  -to KEY[0]
+set_location_assignment PIN_AA24 -to LEDR[0]
+set_location_assignment PIN_AB23 -to LEDR[1]
+set_location_assignment PIN_AC23 -to LEDR[2]
 set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to CLOCK_50
-set_instance_assignment -name IO_STANDARD "2.5 V" -to KEY[0]
-set_instance_assignment -name IO_STANDARD "2.5 V" -to LEDR[0]
-set_instance_assignment -name IO_STANDARD "2.5 V" -to LEDR[1]
-set_instance_assignment -name IO_STANDARD "2.5 V" -to LEDG[0]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to KEY[0]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to LEDR[0]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to LEDR[1]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to LEDR[2]
 
 set_global_assignment -name PARTITION_NETLIST_TYPE SOURCE -section_id Top
 set_global_assignment -name PARTITION_FITTER_PRESERVATION_LEVEL PLACEMENT_AND_ROUTING -section_id Top

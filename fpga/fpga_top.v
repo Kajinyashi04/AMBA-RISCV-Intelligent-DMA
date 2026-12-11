@@ -1,12 +1,13 @@
 `timescale 1ns/1ps
 // =============================================================================
-// fpga_top : boc soc_top cho kit DE2-115 (EP4CE115F29C7)
+// fpga_top : boc soc_top cho kit DE10-Standard (Cyclone V SX 5CSXFC6D6F31C6N)
 //   - CLOCK_50 : thach anh 50 MHz
 //   - KEY[0]   : reset (nhan = reset). Dong bo hoa: assert bat dong bo,
 //                nha dong bo 2 tang de tranh metastability khi nha nut
 //   - LEDR[0]  : DMA STATUS.DONE (sang khi lan DMA cuoi cua firmware xong)
 //   - LEDR[1]  : bus_err (co transaction tra loi loi, dinh toi khi reset)
-//   - LEDG[0]  : nhip tim ~1,5 Hz, cho biet clock dang chay
+//   - LEDR[2]  : nhip tim ~1,5 Hz, cho biet clock dang chay
+//   Chi dung phan FPGA; khoi HPS (ARM) cua chip khong dung, khong can cau hinh
 //   RAM duoc nap san firmware qua tham so RAM_INIT (dat trong soc_fpga.qsf).
 // =============================================================================
 module fpga_top #(
@@ -14,8 +15,7 @@ module fpga_top #(
 ) (
     input  wire       CLOCK_50,
     input  wire [0:0] KEY,
-    output wire [1:0] LEDR,
-    output wire [0:0] LEDG
+    output wire [2:0] LEDR
 );
     // Dong bo reset
     reg [1:0] rst_sync;
@@ -37,5 +37,5 @@ module fpga_top #(
         if (!rst_n) beat <= 25'd0;
         else        beat <= beat + 25'd1;
     end
-    assign LEDG[0] = beat[24];
+    assign LEDR[2] = beat[24];
 endmodule

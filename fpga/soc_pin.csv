@@ -1,6 +1,6 @@
 To,Direction,Location
-CLOCK_50,Input,PIN_Y2
-KEY[0],Input,PIN_M23
-LEDR[0],Output,PIN_G19
-LEDR[1],Output,PIN_F19
-LEDG[0],Output,PIN_E21
+CLOCK_50,Input,PIN_AF14
+KEY[0],Input,PIN_AJ4
+LEDR[0],Output,PIN_AA24
+LEDR[1],Output,PIN_AB23
+LEDR[2],Output,PIN_AC23
