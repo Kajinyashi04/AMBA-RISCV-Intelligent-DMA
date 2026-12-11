@@ -20,7 +20,11 @@
 //   Ket qua duoc "tieu thu" tai canh clock co en = 1 va out_valid = 1.
 // =============================================================================
 module accel_array #(
-    parameter PW = 20
+    parameter PW       = 20,
+    // So hang PE dung khoi DSP cho bo nhan, cac hang con lai dung logic.
+    // 3 hang = 48 khoi; 16 bo nhan requant 32x17 can toi da ~48 khoi nua,
+    // tong <= 112 khoi DSP cua Cyclone V 5CSXFC6 (DE10-Standard)
+    parameter DSP_ROWS = 3
 ) (
     input  wire              clk,
     input  wire              rst_n,
@@ -85,7 +89,7 @@ module accel_array #(
         for (r = 0; r < N; r = r + 1) begin : g_row
             for (c = 0; c < N; c = c + 1) begin : g_col
                 wire pe_we = w_we && (w_r == r) && (w_cg == c / 4);
-                accel_pe #(.PW(PW)) u_pe (
+                accel_pe #(.PW(PW), .USE_DSP(r < DSP_ROWS)) u_pe (
                     .clk(clk), .rst_n(rst_n), .en(en),
                     .w_we(pe_we), .w_t(w_t), .w_byte(w_data[8*(c%4) +: 8]),
                     .a_in(a_h[r*(N+1)+c]), .t_in(t_h[r*(N+1)+c]), .v_in(v_h[r*(N+1)+c]),
