@@ -45,12 +45,13 @@ module tb_soc();
                 // =============================================================
                 // VP_DMA_01: AUTOMATIC SELF-CHECKING MATHEMATICAL CHECKER
                 // =============================================================
+                // (mem la mang byte dong goi: mem[i][b] = byte b cua word i)
                 // 1. Fetch raw data from address 0x100
                 // 2. Perform the thresholding math locally in the testbench
-                expected_data[7:0]   = (uut.u_ram.mem[32'h100 >> 2][7:0]   > 8'd128) ? 8'hFF : 8'h00;
-                expected_data[15:8]  = (uut.u_ram.mem[32'h100 >> 2][15:8]  > 8'd128) ? 8'hFF : 8'h00;
-                expected_data[23:16] = (uut.u_ram.mem[32'h100 >> 2][23:16] > 8'd128) ? 8'hFF : 8'h00;
-                expected_data[31:24] = (uut.u_ram.mem[32'h100 >> 2][31:24] > 8'd128) ? 8'hFF : 8'h00;
+                expected_data[7:0]   = (uut.u_ram.mem[32'h100 >> 2][0] > 8'd128) ? 8'hFF : 8'h00;
+                expected_data[15:8]  = (uut.u_ram.mem[32'h100 >> 2][1] > 8'd128) ? 8'hFF : 8'h00;
+                expected_data[23:16] = (uut.u_ram.mem[32'h100 >> 2][2] > 8'd128) ? 8'hFF : 8'h00;
+                expected_data[31:24] = (uut.u_ram.mem[32'h100 >> 2][3] > 8'd128) ? 8'hFF : 8'h00;
 
                 // 3. Compare with the actual data written by the DMA to address 0x200
                 if (uut.u_ram.mem[32'h200 >> 2] === expected_data) begin

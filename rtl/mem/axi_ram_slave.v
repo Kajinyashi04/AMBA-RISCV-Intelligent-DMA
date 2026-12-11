@@ -47,11 +47,19 @@ module axi_ram_slave #(
     input  wire        s_rready
 );
 
-    reg [31:0] mem [0:MEM_WORDS-1];
+    // Mang nho theo mau "RAM co byte enable" cua Quartus: moi word la 4 byte
+    // dong goi (SystemVerilog packed array), ghi tung byte bang mem[i][b].
+    // Viet kieu Verilog-2001 (mem[i][7:0] <= ...) thi Quartus khong suy ra
+    // M10K/M9K ma dung flip-flop cho ca 1 Mbit, compile het RAM may.
+    // File nay phai duoc doc o che do SystemVerilog (qsf: SYSTEMVERILOG_FILE,
+    // iverilog: -g2012).
+    reg [3:0][7:0] mem [0:MEM_WORDS-1];
 
-    initial begin
-        if (INIT_FILE != "") $readmemh(INIT_FILE, mem);
-    end
+    // Nap san firmware. Khong boc $readmemh trong if: Quartus chi nhan khoi
+    // initial co gia tri hang (warning 10855), nen dung generate.
+    generate if (INIT_FILE != "") begin : g_init
+        initial $readmemh(INIT_FILE, mem);
+    end endgenerate
 
     // ------------------------------------------------------------------
     // Duong ghi
@@ -68,15 +76,6 @@ module axi_ram_slave #(
     wire w_hs  = s_wvalid  && s_wready;
     wire [AW_BITS-1:0] cur_idx = w_act ? w_idx : s_awaddr[AW_BITS+1:2];
 
-    // Mang nho: khong reset de Quartus suy ra M9K co byte enable
-    always @(posedge clk) begin
-        if (w_hs) begin
-            if (s_wstrb[0]) mem[cur_idx][7:0]   <= s_wdata[7:0];
-            if (s_wstrb[1]) mem[cur_idx][15:8]  <= s_wdata[15:8];
-            if (s_wstrb[2]) mem[cur_idx][23:16] <= s_wdata[23:16];
-            if (s_wstrb[3]) mem[cur_idx][31:24] <= s_wdata[31:24];
-        end
-    end
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
@@ -111,11 +110,21 @@ module axi_ram_slave #(
     wire r_hs  = s_rvalid && s_rready;
     wire r_adv = r_hs && (r_cnt != 8'd0);       // beat vua nhan khong phai beat cuoi
 
-    // Mot cong doc dong bo: dia chi chon truoc RAM, de Quartus suy ra M9K
-    // (hai lenh doc mem[] khac dia chi trong cung always se bi tach khoi M9K)
+    // Mot cong doc dong bo: dia chi chon truoc RAM
     wire               r_en   = ar_hs || r_adv;
     wire [AW_BITS-1:0] r_addr = ar_hs ? s_araddr[AW_BITS+1:2] : r_idx;
+
+    // ------------------------------------------------------------------
+    // Mang nho: RAM 2 cong don gian (1 ghi co byte enable, 1 doc dong bo co
+    // read enable), ghi va doc trong cung mot always, khong reset
+    // ------------------------------------------------------------------
     always @(posedge clk) begin
+        if (w_hs) begin
+            if (s_wstrb[0]) mem[cur_idx][0] <= s_wdata[7:0];
+            if (s_wstrb[1]) mem[cur_idx][1] <= s_wdata[15:8];
+            if (s_wstrb[2]) mem[cur_idx][2] <= s_wdata[23:16];
+            if (s_wstrb[3]) mem[cur_idx][3] <= s_wdata[31:24];
+        end
         if (r_en) s_rdata <= mem[r_addr];
     end
 
