@@ -62,7 +62,7 @@ set_global_assignment -name VERILOG_FILE ../rtl/core/reg_file.v
 set_global_assignment -name VERILOG_FILE ../rtl/core/my_riscv_core.v
 set_global_assignment -name VERILOG_FILE ../rtl/bus/core_axi_bridge.v
 set_global_assignment -name VERILOG_FILE ../rtl/bus/axi_interconnect.v
-set_global_assignment -name VERILOG_FILE ../rtl/mem/axi_ram_slave.v
+set_global_assignment -name SYSTEMVERILOG_FILE ../rtl/mem/axi_ram_slave.v
 set_global_assignment -name VERILOG_FILE ../rtl/periph/axi_timer_slave.v
 set_global_assignment -name VERILOG_FILE ../rtl/dma/axi_dma.v
 set_global_assignment -name VERILOG_FILE ../rtl/accel/accel_pe.v
