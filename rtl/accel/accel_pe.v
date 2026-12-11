@@ -9,7 +9,8 @@
 //   - Ghi trong so (w_we) khong phu thuoc en
 // =============================================================================
 module accel_pe #(
-    parameter PW = 20                    // do rong psum: 16 tich int8 -> 19 bit + dau
+    parameter PW      = 20,              // do rong psum: 16 tich int8 -> 19 bit + dau
+    parameter USE_DSP = 1                // 1: bo nhan dat vao khoi DSP, 0: dung logic (ALM)
 ) (
     input  wire                 clk,
     input  wire                 rst_n,
@@ -56,7 +57,20 @@ module accel_pe #(
         endcase
     end
 
-    wire signed [15:0]   prod = $signed(a_in) * w_sel;
+    // Bo nhan 8x8. Quartus dat moi bo nhan cua PE vao mot khoi DSP rieng, ma
+    // Cyclone V 5CSXFC6 chi co 112 khoi cho 256 PE + 16 bo nhan requant,
+    // nen phan lon PE phai dung logic. multstyle la thuoc tinh cua Quartus;
+    // mo phong va cac cong cu khac bo qua.
+    wire signed [15:0] prod;
+    generate if (USE_DSP) begin : g_dsp
+        wire signed [15:0] p /* synthesis multstyle = "dsp" */;
+        assign p = $signed(a_in) * w_sel;
+        assign prod = p;
+    end else begin : g_lut
+        wire signed [15:0] p /* synthesis multstyle = "logic" */;
+        assign p = $signed(a_in) * w_sel;
+        assign prod = p;
+    end endgenerate
     wire signed [PW-1:0] add  = v_in ? {{(PW-16){prod[15]}}, prod} : {PW{1'b0}};
 
     always @(posedge clk or negedge rst_n) begin
