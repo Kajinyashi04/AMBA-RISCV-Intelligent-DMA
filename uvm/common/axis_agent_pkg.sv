@@ -4,6 +4,7 @@
 //                 rieng, kem so cycle phai cho truoc khi bat tay (stall).
 //   axis_cfg      valid_pct: xac suat master dat tvalid moi cycle (%)
 //                 ready_pct: xac suat slave dat tready moi cycle (%)
+//                 flush    : 1 = master bo phan goi con lai (DUT da dung, vd DMA bao loi)
 //   Agent master: driver + sequencer, day word vao DUT (vd s_axis cua accelerator)
 //   Agent slave : driver tu dat tready ngau nhien, khong can sequence
 // =============================================================================
@@ -26,6 +27,7 @@ package axis_agent_pkg;
     class axis_cfg extends uvm_object;
         int unsigned valid_pct = 100;
         int unsigned ready_pct = 100;
+        bit          flush = 0;
         `uvm_object_utils(axis_cfg)
         function new(string name = "axis_cfg"); super.new(name); endfunction
     endclass
@@ -45,12 +47,14 @@ package axis_agent_pkg;
             forever begin
                 seq_item_port.get_next_item(req);
                 foreach (req.data[i]) begin
-                    while ($urandom_range(99, 0) >= cfg.valid_pct) begin
+                    if (cfg.flush) break;
+                    while ($urandom_range(99, 0) >= cfg.valid_pct && !cfg.flush) begin
                         vif.tvalid <= 0;
                         @(posedge vif.clk);
                     end
+                    if (cfg.flush) break;
                     vif.tdata <= req.data[i]; vif.tvalid <= 1;
-                    do @(posedge vif.clk); while (!vif.tready);
+                    do @(posedge vif.clk); while (!vif.tready && !cfg.flush);
                 end
                 vif.tvalid <= 0;
                 seq_item_port.item_done();

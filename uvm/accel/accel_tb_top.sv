@@ -12,6 +12,8 @@ module accel_tb_top;
     axil_if axil (clk, rst_n);
     axis_if sin  (clk, rst_n);
     axis_if sout (clk, rst_n);
+    assign sin.allow_drop  = 1'b0;
+    assign sout.allow_drop = 1'b0;
 
     axi_accel dut (
         .clk(clk), .rst_n(rst_n),

@@ -21,6 +21,8 @@ package axil_agent_pkg;
         bit [31:0]   data;           // wdata (ghi) hoac rdata (doc)
         bit [3:0]    strb = 4'hF;
         bit [1:0]    resp;           // driver / monitor dien vao
+        time         t_req;          // monitor: luc slave nhan yeu cau (ghi: luc ca AW lan W
+                                     // da bat tay; doc: luc AR bat tay)
         `uvm_object_utils(axil_item)
         function new(string name = "axil_item"); super.new(name); endfunction
         virtual function string convert2string();
@@ -31,7 +33,7 @@ package axil_agent_pkg;
             axil_item t;
             super.do_copy(rhs);
             $cast(t, rhs);
-            kind = t.kind; addr = t.addr; data = t.data; strb = t.strb; resp = t.resp;
+            kind = t.kind; addr = t.addr; data = t.data; strb = t.strb; resp = t.resp; t_req = t.t_req;
         endfunction
     endclass
 
@@ -116,22 +118,25 @@ package axil_agent_pkg;
         task run_phase(uvm_phase phase);
             bit [31:0] aw_a, w_d, ar_a;
             bit [3:0]  w_s;
+            time       aw_t, w_t, ar_t;
             axil_item  t;
             forever begin
                 @(posedge vif.clk);
                 if (!vif.rst_n) continue;
-                if (vif.awvalid && vif.awready) aw_a = vif.awaddr;
-                if (vif.wvalid && vif.wready) begin w_d = vif.wdata; w_s = vif.wstrb; end
-                if (vif.arvalid && vif.arready) ar_a = vif.araddr;
+                if (vif.awvalid && vif.awready) begin aw_a = vif.awaddr; aw_t = $time; end
+                if (vif.wvalid && vif.wready) begin w_d = vif.wdata; w_s = vif.wstrb; w_t = $time; end
+                if (vif.arvalid && vif.arready) begin ar_a = vif.araddr; ar_t = $time; end
                 if (vif.bvalid && vif.bready) begin
                     t = axil_item::type_id::create("wr");
                     t.kind = AXIL_WRITE; t.addr = aw_a; t.data = w_d; t.strb = w_s; t.resp = vif.bresp;
+                    t.t_req = (aw_t > w_t) ? aw_t : w_t;
                     n_wr++;
                     ap.write(t);
                 end
                 if (vif.rvalid && vif.rready) begin
                     t = axil_item::type_id::create("rd");
                     t.kind = AXIL_READ; t.addr = ar_a; t.data = vif.rdata; t.resp = vif.rresp;
+                    t.t_req = ar_t;
                     n_rd++;
                     ap.write(t);
                 end
