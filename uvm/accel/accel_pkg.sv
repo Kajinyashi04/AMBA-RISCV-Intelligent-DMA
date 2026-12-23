@@ -7,6 +7,7 @@ package accel_pkg;
     import uvm_pkg::*;
     import axil_agent_pkg::*;
     import axis_agent_pkg::*;
+    import man_cov_pkg::*;
 
     `include "accel_regs.svh"
     `include "accel_job.svh"

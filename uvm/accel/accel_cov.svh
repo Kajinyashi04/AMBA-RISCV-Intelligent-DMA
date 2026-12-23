@@ -33,19 +33,6 @@ typedef enum int {
     EV_NUM
 } accel_ev_e;
 
-// Bo dem bin don gian cho che do khong co covergroup
-class man_cp;
-    string name;
-    int unsigned hits[];
-    function new(string n, int nb); name = n; hits = new[nb]; endfunction
-    function void sample(int b); if (b >= 0 && b < hits.size()) hits[b]++; endfunction
-    function real pct();
-        int c = 0;
-        foreach (hits[i]) if (hits[i] > 0) c++;
-        return 100.0 * c / hits.size();
-    endfunction
-endclass
-
 class accel_cov extends uvm_component;
     `uvm_component_utils(accel_cov)
 
