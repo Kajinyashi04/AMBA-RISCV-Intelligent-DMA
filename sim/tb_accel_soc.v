@@ -8,7 +8,11 @@
 module tb_accel_soc;
     reg clk = 0, rst_n = 0;
     wire bus_err, debug_done;
-    soc_top uut (.clk(clk), .rst_n(rst_n), .bus_err(bus_err), .debug_done(debug_done));
+    wire [1:0]  board_status;
+    reg  [3:0]  dbg_sel = 4'd0;
+    wire [31:0] dbg_val;
+    soc_top uut (.clk(clk), .rst_n(rst_n), .bus_err(bus_err), .debug_done(debug_done),
+                 .board_status(board_status), .dbg_sel(dbg_sel), .dbg_val(dbg_val));
     always #5 clk = ~clk;
     // Checker AXI4 tren cong DMA (M1) va RAM (S0) trong luc firmware chay that
     axi4_checker #(.NAME("soc-m1")) chk_m1 (.clk(clk), .rst_n(rst_n), .awaddr(uut.m1_awaddr), .awlen(uut.m1_awlen), .awvalid(uut.m1_awvalid), .awready(uut.m1_awready), .wdata(uut.m1_wdata), .wstrb(uut.m1_wstrb), .wlast(uut.m1_wlast), .wvalid(uut.m1_wvalid), .wready(uut.m1_wready), .bresp(uut.m1_bresp), .bvalid(uut.m1_bvalid), .bready(uut.m1_bready), .araddr(uut.m1_araddr), .arlen(uut.m1_arlen), .arvalid(uut.m1_arvalid), .arready(uut.m1_arready), .rdata(uut.m1_rdata), .rresp(uut.m1_rresp), .rlast(uut.m1_rlast), .rvalid(uut.m1_rvalid), .rready(uut.m1_rready));
@@ -17,7 +21,8 @@ module tb_accel_soc;
     localparam RES = 32'h1C000 >> 2, PERF = 32'h1C040 >> 2, DONE = 32'h1C0FC >> 2;
     localparam MAXC = 4000000;
     reg [8*40-1:0] name [0:5];
-    integer i, npass, nfail, cyc;
+    integer i, npass, nfail, cyc, dbg_bad;
+    integer perf_of [0:14];               // DBG[k] = PERF[perf_of[k]] (k = 0..14), DBG[15] = so bai PASS
     real macs_small, macs_big, cpm, a_big;
 
     initial begin
@@ -54,6 +59,20 @@ module tb_accel_soc;
         $display("    Tang toc: A/C = %0.0fx, B/C = %0.1fx, utilization mang (C) = %0.1f%%",
                  a_big / uut.u_ram.mem[PERF + 4], 1.0 * uut.u_ram.mem[PERF + 3] / uut.u_ram.mem[PERF + 4],
                  100.0 * uut.u_ram.mem[PERF + 6] / uut.u_ram.mem[PERF + 5]);
+        // C6: thanh ghi bao ket qua ra kit (LED PASS, LED 7 doan theo SW)
+        perf_of[0] = 0;  perf_of[1] = 1;  perf_of[2] = 2;   perf_of[3] = 3;   perf_of[4] = 4;
+        perf_of[5] = 12; perf_of[6] = 5;  perf_of[7] = 6;   perf_of[8] = 7;   perf_of[9] = 8;
+        perf_of[10] = 9; perf_of[11] = 10; perf_of[12] = 11; perf_of[13] = 13; perf_of[14] = 14;
+        dbg_bad = 0;
+        for (i = 0; i < 16; i = i + 1) begin
+            dbg_sel = i; #1;
+            if (i < 15 ? (dbg_val !== uut.u_ram.mem[PERF + perf_of[i]]) : (dbg_val !== npass)) dbg_bad = dbg_bad + 1;
+        end
+        if (board_status === ((nfail == 0) ? 2'd1 : 2'd2) && dbg_bad == 0) begin
+            npass = npass + 1; $display("  C6  %-26s PASS  BOARD = %0d", "Bao ket qua ra kit", board_status);
+        end else begin
+            nfail = nfail + 1; $display("  C6  %-26s FAIL (BOARD = %0d, %0d so DBG sai)", "Bao ket qua ra kit", board_status, dbg_bad);
+        end
         $display("  AXI4 checker: M1 (DMA) %0d loi, %0d burst | S0 (RAM) %0d loi", chk_m1.errors, chk_m1.bursts, chk_s0.errors);
         if (chk_m1.errors != 0 || chk_s0.errors != 0) nfail = nfail + 1;
         $display("== Tong: %0d PASS / %0d FAIL, bus_err (CPU) = %0d ==", npass, nfail, bus_err);

@@ -4,7 +4,7 @@
 //   CPU -> core_axi_bridge -> M0 ┐
 //   axi_dma (master)       -> M1 ┤ axi_interconnect ├ S0 RAM 128 KB  0x0000_0000  (AXI4, burst)
 //                                                  ├ S1 axi_dma     0x4000_0000  (AXI4-Lite)
-//                                                  ├ S2 Timer       0x5000_0000  (AXI4-Lite)
+//                                                  ├ S2 Timer       0x5000_0000  (AXI4-Lite, + thanh ghi BOARD/DBG)
 //                                                  └ S3 axi_accel   0x6000_0000  (AXI4-Lite)
 //   CPU luon 1 beat; DMA phat burst INCR toi 16 beat.
 //   Cong stream cua DMA noi voi accelerator: DMA m_axis -> accel (anh vao),
@@ -16,7 +16,11 @@ module soc_top #(
     input  wire clk,
     input  wire rst_n,
     output wire bus_err,      // 1 = co transaction tra loi (DECERR); dinh toi khi reset
-    output wire debug_done    // = DMA STATUS.DONE
+    output wire debug_done,   // = DMA STATUS.DONE
+    // Bao ket qua ra kit (thanh ghi o timer S2, firmware ghi)
+    output wire [1:0]  board_status,  // 0 chua xong, 1 moi bai PASS, 2 co bai FAIL
+    input  wire [3:0]  dbg_sel,       // chon 1 trong 16 so DBG
+    output wire [31:0] dbg_val
 );
 
     // Cong native cua core
@@ -177,7 +181,8 @@ module soc_top #(
         .s_wdata(s2_wdata), .s_wstrb(s2_wstrb), .s_wvalid(s2_wvalid), .s_wready(s2_wready),
         .s_bresp(s2_bresp), .s_bvalid(s2_bvalid), .s_bready(s2_bready),
         .s_araddr(s2_araddr), .s_arvalid(s2_arvalid), .s_arready(s2_arready),
-        .s_rdata(s2_rdata), .s_rresp(s2_rresp), .s_rvalid(s2_rvalid), .s_rready(s2_rready)
+        .s_rdata(s2_rdata), .s_rresp(s2_rresp), .s_rvalid(s2_rvalid), .s_rready(s2_rready),
+        .board_o(board_status), .dbg_sel(dbg_sel), .dbg_val(dbg_val)
     );
 
     // Accelerator conv 3x3 tren mang 16x16 PE (rtl/accel)
