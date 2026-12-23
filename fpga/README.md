@@ -1,4 +1,4 @@
-# Tong hop FPGA: DE10-Standard (Cyclone V SX 5CSXFC6D6F31C6N), Quartus Prime 24.1 Lite
+# Tong hop FPGA: DE10-Standard (Cyclone V SX 5CSXFC6D6F31C6N), Quartus Prime 25.1 Lite
 
 Chi dung phan FPGA cua chip; khoi HPS (ARM Cortex-A9) de trong, khong can Platform Designer.
 Quartus Lite can co goi Cyclone V device support (thuong da cai san).
@@ -8,15 +8,46 @@ Mo `fpga/soc_fpga.qpf` trong Quartus roi bam Start Compilation, hoac dong lenh (
 
     quartus_sh --flow compile soc_fpga
 
-Top la `fpga_top.v`: boc `soc_top`, dong bo reset tu KEY[0], ra 3 LED.
+Top la `fpga_top.v`: boc `soc_top`, dong bo reset tu KEY[0], LED bao trang thai, LED 7 doan hien so do.
 
 | Chan | Chuc nang |
 |---|---|
 | CLOCK_50 (PIN_AF14) | Clock 50 MHz, SDC: `soc_fpga.sdc` |
-| KEY[0] (PIN_AJ4) | Reset (nhan = reset) |
-| LEDR[0] (PIN_AA24) | DMA STATUS.DONE |
-| LEDR[1] (PIN_AB23) | bus_err |
-| LEDR[2] (PIN_AC23) | Nhip tim ~1,5 Hz |
+| KEY[0] (PIN_AJ4) | Reset (nhan = reset, firmware chay lai tu dau) |
+| LEDR[0] | Firmware chay xong |
+| LEDR[1] | bus_err (co loi bus) |
+| LEDR[2] | Nhip tim ~1,5 Hz, clock dang chay |
+| LEDR[3] | **PASS**: ca 6 bai khop golden model |
+| LEDR[4] | **FAIL**: co bai sai |
+| LEDR[5] | DMA STATUS.DONE |
+| SW[3:0] | Chon so DBG[k] hien len HEX5..HEX0 (thap phan) |
+| SW[4] | 0 = 6 chu so thap, 1 = 4 chu so cao (chi can khi so >= 1.000.000) |
+
+Chan HEX0..HEX5, SW xem `soc_fpga.qsf` / `soc_pin.csv`. Tat ca 3.3-V LVTTL (SW phu thuoc jumper JP3, de mac dinh 3.3 V).
+
+## Doc ket qua tren kit
+Nap `output_files/soc_fpga.sof`. Firmware chay ~1,75 trieu cycle (35 ms) roi bat LEDR0 va LEDR3. Gat SW[3:0] de doc so cycle do tren phan cung (so trong ngoac la ket qua mo phong, phai trung):
+
+| SW[3:0] | DBG | Noi dung | Mo phong |
+|---|---|---|---|
+| 0 | 0 | A: CPU tu tinh, anh 3x3 | 751068 |
+| 1 | 1 | B: PIO, anh 3x3 | 16900 |
+| 2 | 2 | C: DMA, anh 3x3 | 877 |
+| 3 | 3 | B: PIO, anh 32x32 | 232985 |
+| 4 | 4 | **C: DMA, anh 32x32** | **10197** |
+| 5 | 5 | C': DMA PRIO = 0, anh 32x32 | 10761 |
+| 6 | 6 | C: accelerator ban (tong) | 10114 |
+| 7 | 7 | C: mang PE tinh | 9216 |
+| 8 | 8 | C: cho du lieu vao | 251 |
+| 9 | 9 | C: nghen dau ra | 0 |
+| 10 | 10 | C: bo dem cycle cua DMA | 10059 |
+| 11 | 11 | B: accelerator ban | 232918 |
+| 12 | 12 | B: cho du lieu vao | 20200 |
+| 13 | 13 | C': accelerator ban | 10674 |
+| 14 | 14 | C': cho du lieu vao | 811 |
+| 15 | 15 | So bai PASS (tren 6) | 6 |
+
+Firmware ghi cac so nay vao thanh ghi DBG cua timer S2 (0x5000_0040..0x5000_007C) va BOARD (0x5000_0010). Mo phong toan bo kit: `tb_accel_soc` (test C6) kiem tra BOARD va 16 so DBG.
 
 RAM 128 KB duoc nap san `sw_test/accel/accel_test.hex` (tham so `RAM_INIT` trong qsf). Doi firmware: sua dong `set_parameter -name RAM_INIT` roi compile lai.
 

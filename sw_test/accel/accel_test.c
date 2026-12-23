@@ -3,7 +3,8 @@
  *   B: accelerator, CPU nap/doc tung word qua DATA_IN / DATA_OUT (PIO)
  *   C: accelerator, DMA chay che do stream voi CTRL.PRIO = 1 (CPU chi cau hinh roi cho);
  *      C' giong C nhung PRIO = 0, CPU polling chia bus luan phien voi DMA
- * Ket qua: RES[i] = 1 PASS / 2 FAIL, PERF[i] = so cycle, DONE = 0xC0FFEE */
+ * Ket qua: RES[i] = 1 PASS / 2 FAIL, PERF[i] = so cycle, DONE = 0xC0FFEE
+ * Tren kit: BOARD bao PASS/FAIL ra LED, DBG[0..15] la cac so hien len LED 7 doan */
 #include <stdint.h>
 #include "conv_data.h"
 
@@ -16,6 +17,8 @@
 #define DMA_OUTLEN  REG(0x40000014)
 #define DMA_CYCLES  REG(0x40000018)
 #define TIMER       REG(0x50000000)
+#define BOARD       REG(0x50000010)   /* 1 = moi bai PASS, 2 = co bai FAIL -> LED tren kit */
+#define DBG         ((volatile uint32_t *)0x50000040)   /* 16 so hien len LED 7 doan, chon bang SW[3:0] */
 #define ACC_CTRL    REG(0x60000000)
 #define ACC_STATUS  REG(0x60000004)
 #define ACC_SHAPE   REG(0x60000008)
@@ -149,6 +152,27 @@ void main(void) {
     clear_out(SMALL_NOUT);
     t0 = TIMER; sw_conv(SMALL_IN, SMALL_H, SMALL_W, SMALL_PAD, SMALL_RELU, OUT); t1 = TIMER;
     PERF[0] = t1 - t0; RES[0] = same(SMALL_EXP, SMALL_NOUT);
+
+    /* Bao ket qua ra kit: DBG[k] hien len HEX0-HEX5 khi SW[3:0] = k */
+    DBG[0]  = PERF[0];   /* A : CPU tu tinh, anh 3x3          */
+    DBG[1]  = PERF[1];   /* B : PIO, anh 3x3                  */
+    DBG[2]  = PERF[2];   /* C : DMA, anh 3x3                  */
+    DBG[3]  = PERF[3];   /* B : PIO, anh 32x32                */
+    DBG[4]  = PERF[4];   /* C : DMA, anh 32x32                */
+    DBG[5]  = PERF[12];  /* C': DMA PRIO = 0, anh 32x32       */
+    DBG[6]  = PERF[5];   /* C : accelerator ban (tong)        */
+    DBG[7]  = PERF[6];   /* C : so cycle mang PE tinh         */
+    DBG[8]  = PERF[7];   /* C : cho du lieu vao               */
+    DBG[9]  = PERF[8];   /* C : nghen dau ra                  */
+    DBG[10] = PERF[9];   /* C : bo dem cycle cua DMA          */
+    DBG[11] = PERF[10];  /* B : accelerator ban               */
+    DBG[12] = PERF[11];  /* B : cho du lieu vao               */
+    DBG[13] = PERF[13];  /* C': accelerator ban               */
+    DBG[14] = PERF[14];  /* C': cho du lieu vao               */
+    uint32_t npass = 0;
+    for (int i = 0; i < 6; i++) npass += (RES[i] == 1);
+    DBG[15] = npass;     /* so bai PASS tren 6                */
+    BOARD = (npass == 6) ? 1 : 2;
 
     DONE = 0x00C0FFEE;
     while (1) { }
