@@ -33,9 +33,9 @@ for a in ${*:-accel dma}; do
 done
 
 VFLAGS="--binary --timing -j 0 -Wno-fatal -Wno-lint -Wno-style
-        +define+UVM_NO_DPI +incdir+$UVM_HOME +incdir+uvm/common +incdir+uvm/accel +incdir+uvm/dma"
-COMMON="$UVM_HOME/uvm_pkg.sv uvm/common/man_cov_pkg.sv uvm/common/axil_if.sv uvm/common/axis_if.sv
-        uvm/common/axil_agent_pkg.sv uvm/common/axis_agent_pkg.sv"
+        +define+UVM_NO_DPI +incdir+$UVM_HOME +incdir+uvm/vip/axi4lite +incdir+uvm/vip/axis +incdir+uvm/vip/axi4 +incdir+uvm/accel +incdir+uvm/dma"
+COMMON="$UVM_HOME/uvm_pkg.sv uvm/common/man_cov_pkg.sv uvm/vip/axi4lite/axil_if.sv uvm/vip/axis/axis_if.sv
+        uvm/vip/axi4lite/axil_agent_pkg.sv uvm/vip/axis/axis_agent_pkg.sv"
 
 build() {   # $1 = ten, phan con lai = file
     name=$1; shift
@@ -44,9 +44,9 @@ build() {   # $1 = ten, phan con lai = file
         || { grep -E "%Error" "$OUT/${name}_build.log" | head -30; exit 1; }
 }
 case "$TESTS" in *hello*) build hello "$UVM_HOME/uvm_pkg.sv" uvm/hello/hello_uvm.sv ;; esac
-case "$TESTS" in *accel_*) build accel_tb $COMMON uvm/accel/accel_pkg.sv rtl/accel/*.v uvm/accel/accel_tb_top.sv ;; esac
-case "$TESTS" in *dma_*) build dma_tb $COMMON uvm/common/axi4_if.sv uvm/common/axi4_slave_pkg.sv \
-                                uvm/dma/dma_side_if.sv uvm/dma/dma_pkg.sv rtl/dma/axi_dma.v uvm/dma/dma_tb_top.sv ;; esac
+case "$TESTS" in *accel_*) build accel_tb $COMMON uvm/accel/accel_pkg.sv rtl/accel/*.v uvm/accel/tb/accel_tb_top.sv ;; esac
+case "$TESTS" in *dma_*) build dma_tb $COMMON uvm/vip/axi4/axi4_if.sv uvm/vip/axi4/axi4_slave_pkg.sv \
+                                uvm/dma/tb/dma_side_if.sv uvm/dma/dma_pkg.sv rtl/dma/axi_dma.v uvm/dma/tb/dma_tb_top.sv ;; esac
 case "$TESTS" in *accel_vec_test*)
     python3 model/conv_golden.py --h 7 --w 9 --pad 0 --relu 1 --seed 31 --out build/vec/uvm >/dev/null ;;
 esac

@@ -45,19 +45,19 @@ if [ -n "${UVM_HOME:-}" ]; then
         || { tail -20 "$OUT/uvm.log"; exit 1; }
     UVMSRC="+define+UVM_NO_DPI +incdir+$UVM_HOME"
 fi
-VLOG="vlog -sv -work $OUT/work $DEFS $UVMSRC +incdir+uvm/common +incdir+uvm/accel +incdir+uvm/dma"
-COMMON="uvm/common/man_cov_pkg.sv uvm/common/axil_if.sv uvm/common/axis_if.sv
-        uvm/common/axil_agent_pkg.sv uvm/common/axis_agent_pkg.sv"
+VLOG="vlog -sv -work $OUT/work $DEFS $UVMSRC +incdir+uvm/vip/axi4lite +incdir+uvm/vip/axis +incdir+uvm/vip/axi4 +incdir+uvm/accel +incdir+uvm/dma"
+COMMON="uvm/common/man_cov_pkg.sv uvm/vip/axi4lite/axil_if.sv uvm/vip/axis/axis_if.sv
+        uvm/vip/axi4lite/axil_agent_pkg.sv uvm/vip/axis/axis_agent_pkg.sv"
 
 case "$TESTS" in *accel_*)
     echo "== vlog moi truong accelerator =="
-    $VLOG $COMMON uvm/accel/accel_pkg.sv rtl/accel/*.v uvm/accel/accel_tb_top.sv >"$OUT/vlog_accel.log" \
+    $VLOG $COMMON uvm/accel/accel_pkg.sv rtl/accel/*.v uvm/accel/tb/accel_tb_top.sv >"$OUT/vlog_accel.log" \
         || { grep -E "Error" "$OUT/vlog_accel.log" | head -20; exit 1; } ;;
 esac
 case "$TESTS" in *dma_*)
     echo "== vlog moi truong DMA =="
-    $VLOG $COMMON uvm/common/axi4_if.sv uvm/common/axi4_slave_pkg.sv uvm/dma/dma_side_if.sv \
-        uvm/dma/dma_pkg.sv rtl/dma/axi_dma.v uvm/dma/dma_tb_top.sv >"$OUT/vlog_dma.log" \
+    $VLOG $COMMON uvm/vip/axi4/axi4_if.sv uvm/vip/axi4/axi4_slave_pkg.sv uvm/dma/tb/dma_side_if.sv \
+        uvm/dma/dma_pkg.sv rtl/dma/axi_dma.v uvm/dma/tb/dma_tb_top.sv >"$OUT/vlog_dma.log" \
         || { grep -E "Error" "$OUT/vlog_dma.log" | head -20; exit 1; } ;;
 esac
 case "$TESTS" in *hello*)
