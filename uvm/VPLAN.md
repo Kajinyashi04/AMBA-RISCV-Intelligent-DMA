@@ -67,7 +67,7 @@ Ngoài phạm vi: reset giữa lúc đang chạy, code coverage, kiểm chứng 
 | DMA-F01 | Giá trị reset của thanh ghi | RAL `uvm_reg_hw_reset_seq` | `dma_reg_test` | `cg_reg` | Đạt |
 | DMA-F02 | Bit đọc/ghi của SRC, DST, LEN, OUT_LEN; 0x0C là CTRL (chỉ ghi) và CODE (chỉ đọc) | RAL bit-bash (CTRL, CODE loại trừ) | `dma_reg_test` | `cg_reg` | Đạt |
 | DMA-F03 | memcpy: đích = nguồn | scoreboard so dữ liệu ghi và bộ nhớ đích khi xong | smoke, rand | `cg_job` chế độ × PRIO | Đạt |
-| DMA-F04 | threshold: byte > 128 giữ nguyên, còn lại về 0 | scoreboard | smoke, rand | `cg_job.cp_thr`: có byte 128, có byte 129 | Đạt |
+| DMA-F04 | threshold: từng byte so không dấu, > 128 thành 0xFF, còn lại (kể cả đúng 128) thành 0x00 | scoreboard | smoke, rand | `cg_job.cp_thr`: có byte 128, có byte 129 | Đạt |
 | DMA-F05 | stream: nguồn ra `m_axis` đúng thứ tự, `s_axis` vào ghi xuống đích, OUT_LEN word | scoreboard | smoke, rand | `cg_job` LEN với OUT_LEN (nhỏ hơn / bằng / lớn hơn / 0) | Đạt |
 | DMA-F06 | Độ dài burst = min(16, số word còn lại, số word tới mốc 4 KB); burst sau nối tiếp burst trước | scoreboard kiểm từng burst | smoke, rand | `cg_burst`: đọc/ghi × (đủ 16 / phần cuối / mốc 4 KB) | Đạt |
 | DMA-F07 | Không burst nào vượt mốc 4 KB | scoreboard | smoke (cắt ở mốc), rand | `cg_job` cắt ở mốc 4 KB | Đạt |
