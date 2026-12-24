@@ -1,38 +1,64 @@
 # Kiểm chứng UVM
 
-Hai môi trường UVM, dùng chung agent trong `common/`:
+Hai môi trường UVM, dùng chung VIP trong `vip/`:
 
 - **accelerator conv 16×16** (slave S3, `rtl/accel/axi_accel.v`)
 - **DMA** (slave S1 + master AXI4 burst + 2 cổng stream, `rtl/dma/axi_dma.v`)
 
 ## Cấu trúc
 
+Mỗi class một file, chia theo vai trò như một testbench UVM thông thường. Kế hoạch kiểm chứng
+(tính năng → cách kiểm → test → bin coverage → kết quả) nằm trong [VPLAN.md](VPLAN.md).
+
 ```
 uvm/
-  hello/hello_uvm.sv          test nhỏ: trình mô phỏng có chạy được UVM, randomize, covergroup, uvm_reg không
-  common/axil_if.sv           giao diện AXI4-Lite + assertion giao thức
-  common/axis_if.sv           giao diện AXI-Stream + assertion
-  common/axil_agent_pkg.sv    agent AXI4-Lite master (driver, monitor, sequencer) + adapter cho RAL
-  common/axis_agent_pkg.sv    agent AXI-Stream (master hoặc slave) có back-pressure ngẫu nhiên
-  common/axi4_if.sv           giao diện AXI4 (burst INCR) + assertion
-  common/axi4_slave_pkg.sv    agent AXI4 slave đóng vai bộ nhớ: trễ ngẫu nhiên, vùng địa chỉ trả SLVERR, monitor theo burst
-  common/man_cov_pkg.sv       bộ đếm bin thay covergroup (chế độ NO_SVVERIF)
-  accel/accel_regs.svh        mô hình thanh ghi RAL của S3
-  accel/accel_job.svh         conv_job (cấu hình ngẫu nhiên có ràng buộc) + accel_ref (mô hình tham chiếu)
-  accel/accel_scoreboard.svh  dựng lại từng job từ bus, so từng word ra với accel_ref
-  accel/accel_cov.svh         functional coverage
-  accel/accel_env.svh         env: 3 agent + RAL + predictor + scoreboard + coverage
-  accel/accel_seqs.svh        virtual sequence
-  accel/accel_tests.svh       các test
-  accel/accel_tb_top.sv       top: DUT + giao diện
-  dma/dma_regs.svh            RAL của S1 (0x0C: CTRL chỉ ghi và CODE chỉ đọc, cùng địa chỉ)
-  dma/dma_job.svh             dma_job: một lần chạy ngẫu nhiên có ràng buộc
-  dma/dma_scoreboard.svh      side monitor (hiprio_o, done_o) + scoreboard
-  dma/dma_cov.svh             functional coverage
-  dma/dma_env.svh, dma_seqs.svh, dma_tests.svh, dma_pkg.sv, dma_tb_top.sv, dma_side_if.sv
-  run_verilator.sh            chạy bản đầy đủ bằng Verilator
-  run_questa.sh               chạy bằng Questa (mặc định cho bản Starter)
+  VPLAN.md                       kế hoạch kiểm chứng (V-plan)
+  hello/hello_uvm.sv             test nhỏ: trình mô phỏng có chạy được UVM, randomize, covergroup, uvm_reg không
+  common/man_cov_pkg.sv          bộ đếm bin thay covergroup (chế độ NO_SVVERIF)
+
+  vip/                           VIP dùng lại được, không phụ thuộc DUT
+    axi4lite/                    AXI4-Lite master
+      axil_if.sv                   interface + assertion giao thức
+      axil_agent_pkg.sv            package: include các file dưới đây
+      axil_item.svh                sequence item (một lần đọc / ghi)
+      axil_cfg.svh                 cấu hình agent (độ trễ tối đa từng kênh)
+      axil_driver.svh              driver
+      axil_monitor.svh             monitor
+      axil_agent.svh               agent (driver + monitor + sequencer)
+      axil_single_seq.svh          sequence một giao dịch
+      axil_reg_adapter.svh         adapter RAL <-> axil_item
+    axis/                        AXI-Stream, master hoặc slave (axis_if, item, cfg, master/slave driver, monitor, agent, packet_seq)
+    axi4/                        AXI4 slave đóng vai bộ nhớ (axi4_if, mem, cfg, burst, driver, monitor, agent)
+
+  accel/                         môi trường cho accelerator
+    accel_pkg.sv                   package: include theo thứ tự ral -> seq item -> env -> vseq -> test
+    accel_defs.svh                 enum dùng chung, khai báo analysis imp
+    ral/                           RAL: accel_reg_block + từng thanh ghi
+    env/                           accel_env, accel_scoreboard, accel_ref (mô hình tham chiếu), accel_cov, accel_job_obs
+    seq/                           conv_job (item ngẫu nhiên) + virtual sequence: base, reg, job, err
+    test/                          một file mỗi test: base, reg, smoke, err, vec, rand, full
+    tb/accel_tb_top.sv             top: DUT + interface + run_test()
+
+  dma/                           môi trường cho DMA, cùng cách chia
+    dma_pkg.sv, dma_defs.svh
+    ral/                           dma_reg_block (0x0C: CTRL chỉ ghi + CODE chỉ đọc), từng thanh ghi
+    env/                           dma_env, dma_scoreboard, dma_side_monitor + dma_side_ev (hiprio_o, done_o), dma_cov, dma_job_obs
+    seq/                           dma_job + virtual sequence: base, reg, job, err
+    test/                          base, reg, smoke, err, rand, full
+    tb/                            dma_tb_top.sv, dma_side_if.sv
+
+  run_verilator.sh               chạy bản đầy đủ bằng Verilator
+  run_questa.sh                  chạy bằng Questa (mặc định cho bản Starter)
 ```
+
+| Khái niệm UVM | Ở đây |
+| --- | --- |
+| VIP / agent | `vip/axi4lite`, `vip/axis`, `vip/axi4` |
+| sequence item | `axil_item`, `axis_item`, `axi4_burst`, `conv_job`, `dma_job` |
+| sequence / virtual sequence | `vip/*/…_seq.svh`, `accel/seq/`, `dma/seq/` |
+| env, scoreboard, coverage | `accel/env/`, `dma/env/` |
+| test case | `accel/test/`, `dma/test/` (chọn bằng `+UVM_TESTNAME`) |
+| tb top | `accel/tb/`, `dma/tb/` |
 
 ```
         +------------------------- accel_env --------------------------+
@@ -62,7 +88,7 @@ Khi đủ stream vào, nó gọi `accel_ref::conv` và so từng word. `accel_re
 | `accel_rand_test` | `+NJOBS=n` job ngẫu nhiên có ràng buộc (kích thước 3..64, H·W ≤ 4096, chế độ, dữ liệu, back-pressure, trễ bus) |
 | `accel_full_test` | reg + err + smoke + rand, dùng để lấy coverage |
 
-Coverage (`accel_cov.svh`) lấy mẫu từ những gì scoreboard quan sát được:
+Coverage (`accel/env/accel_cov.svh`) lấy mẫu từ những gì scoreboard quan sát được:
 
 | Covergroup | Bin |
 | --- | --- |
@@ -157,7 +183,10 @@ Nếu `vlog` báo không tìm thấy `uvm_macros.svh` hoặc `uvm_pkg`, đặt `
 
 ## Kết quả
 
-Questa Altera Starter 2025.2 (UVM 1.1d, chế độ NO_SVVERIF): hello và 5 test accelerator đều PASSED.
+Bảng đầy đủ theo từng tính năng nằm trong [VPLAN.md](VPLAN.md).
+
+Questa Altera Starter 2025.2 (UVM 1.1d, chế độ NO_SVVERIF): hello, 5 test accelerator và 4 test DMA đều PASSED;
+`accel_full_test` (208 job) và `dma_full_test` (315 lần chạy) 0 lỗi, mọi bin 100%.
 
 Verilator 5.054, UVM 2020.3.2:
 
