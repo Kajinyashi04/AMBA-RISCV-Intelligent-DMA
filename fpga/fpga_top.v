@@ -48,7 +48,9 @@ module fpga_top #(
         .debug_done   (LEDR[5]),
         .board_status (board),
         .dbg_sel      (sw_s[3:0]),
-        .dbg_val      (dbg_val)
+        .dbg_val      (dbg_val),
+        .sw_in        (10'd0),        // VGA_EN = 0: ban do hieu nang khong dung VGA
+        .vga_clk(), .vga_hs(), .vga_vs(), .vga_blank_n(), .vga_r(), .vga_g(), .vga_b()
     );
     assign LEDR[0] = (board != 2'd0);
     assign LEDR[3] = (board == 2'd1);

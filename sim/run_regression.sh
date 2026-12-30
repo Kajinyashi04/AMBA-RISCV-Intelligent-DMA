@@ -63,3 +63,9 @@ vvp -n build/xa.vvp | grep -v WARNING
 echo "=== Accelerator A5: tb_accel_soc (firmware do cau hinh A / B / C) ==="
 iverilog -g2012 -o build/accsoc.vvp $RTL sim/axi4_checker.v sim/tb_accel_soc.v
 vvp -n build/accsoc.vvp | grep -v WARNING
+
+echo "=== Demo VGA: tb_vga_demo (1 anh, 1 bo loc; ca 32 to hop: sh sim/run_vga_demo.sh) ==="
+rm -rf build/demo && mkdir -p build/demo
+iverilog -g2012 -o build/vgademo.vvp $RTL sim/tb_vga_demo.v
+vvp -n build/vgademo.vvp +IMGS=1 +FILT0=7 +FILTERS=1 | grep -v "WARNING\|finish"
+python3 model/demo_golden.py build/demo
