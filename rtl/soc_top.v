@@ -11,7 +11,9 @@
 //   accel m_axis -> DMA s_axis (ket qua). Dung o DMA MODE = 2 va CTRL.SRC_PIO = 0.
 // =============================================================================
 module soc_top #(
-    parameter RAM_INIT = ""   // file hex nap san vao RAM khi tong hop FPGA (rong = khong nap)
+    parameter RAM_INIT  = "",  // file hex nap san vao RAM khi tong hop FPGA (rong = khong nap)
+    parameter VGA_EN    = 0,   // 1 = them khoi VGA cho demo loc anh (fpga/demo_top.v), 0 = khong sinh gi
+    parameter FONT_FILE = "rtl/periph/font8x8.hex"
 ) (
     input  wire clk,
     input  wire rst_n,
@@ -20,7 +22,11 @@ module soc_top #(
     // Bao ket qua ra kit (thanh ghi o timer S2, firmware ghi)
     output wire [1:0]  board_status,  // 0 chua xong, 1 moi bai PASS, 2 co bai FAIL
     input  wire [3:0]  dbg_sel,       // chon 1 trong 16 so DBG
-    output wire [31:0] dbg_val
+    output wire [31:0] dbg_val,
+    // Chi dung khi VGA_EN = 1
+    input  wire [9:0]  sw_in,
+    output wire        vga_clk, vga_hs, vga_vs, vga_blank_n,
+    output wire [7:0]  vga_r, vga_g, vga_b
 );
 
     // Cong native cua core
@@ -175,15 +181,36 @@ module soc_top #(
         .s_rdata(s0_rdata), .s_rresp(s0_rresp), .s_rlast(s0_rlast), .s_rvalid(s0_rvalid), .s_rready(s0_rready)
     );
 
+    wire [31:0] timer_rdata;
     axi_timer_slave #(.COUNTER_EN(1)) u_timer (
         .clk(clk), .rst_n(rst_n),
         .s_awaddr(s2_awaddr), .s_awvalid(s2_awvalid), .s_awready(s2_awready),
         .s_wdata(s2_wdata), .s_wstrb(s2_wstrb), .s_wvalid(s2_wvalid), .s_wready(s2_wready),
         .s_bresp(s2_bresp), .s_bvalid(s2_bvalid), .s_bready(s2_bready),
         .s_araddr(s2_araddr), .s_arvalid(s2_arvalid), .s_arready(s2_arready),
-        .s_rdata(s2_rdata), .s_rresp(s2_rresp), .s_rvalid(s2_rvalid), .s_rready(s2_rready),
+        .s_rdata(timer_rdata), .s_rresp(s2_rresp), .s_rvalid(s2_rvalid), .s_rready(s2_rready),
         .board_o(board_status), .dbg_sel(dbg_sel), .dbg_val(dbg_val)
     );
+
+    // VGA + SW cho demo loc anh: nghe bus S2 o offset >= 0x800 (timer bo qua vung nay)
+    generate if (VGA_EN) begin : g_vga
+        wire        vga_rd_hit;
+        wire [31:0] vga_rd_data;
+        vga_port #(.FONT_FILE(FONT_FILE)) u_vga (
+            .clk(clk), .rst_n(rst_n),
+            .s_awaddr(s2_awaddr), .s_awvalid(s2_awvalid), .s_awready(s2_awready),
+            .s_wdata(s2_wdata), .s_wvalid(s2_wvalid), .s_wready(s2_wready),
+            .s_araddr(s2_araddr), .s_arvalid(s2_arvalid), .s_arready(s2_arready),
+            .rd_hit(vga_rd_hit), .rd_data(vga_rd_data), .sw_in(sw_in),
+            .vga_clk(vga_clk), .vga_hs(vga_hs), .vga_vs(vga_vs), .vga_blank_n(vga_blank_n),
+            .vga_r(vga_r), .vga_g(vga_g), .vga_b(vga_b)
+        );
+        assign s2_rdata = vga_rd_hit ? vga_rd_data : timer_rdata;
+    end else begin : g_novga
+        assign s2_rdata = timer_rdata;
+        assign {vga_clk, vga_hs, vga_vs, vga_blank_n} = 4'b0110;
+        assign {vga_r, vga_g, vga_b} = 24'd0;
+    end endgenerate
 
     // Accelerator conv 3x3 tren mang 16x16 PE (rtl/accel)
     axi_accel u_accel (

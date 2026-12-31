@@ -8,3 +8,4 @@ fpga/incremental_db/
 fpga/output_files/
 fpga/*.qws
 fpga/greybox_tmp/
+fpga/output_demo/
