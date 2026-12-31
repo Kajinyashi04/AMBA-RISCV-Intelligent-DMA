@@ -73,6 +73,7 @@ set_global_assignment -name VERILOG_FILE ../rtl/accel/accel_core.v
 set_global_assignment -name VERILOG_FILE ../rtl/accel/axi_accel.v
 set_global_assignment -name VERILOG_FILE ../rtl/soc_top.v
 set_global_assignment -name VERILOG_FILE fpga_top.v
+set_global_assignment -name VERILOG_FILE jtag_view.v
 set_global_assignment -name VERILOG_FILE demo_top.v
 set_global_assignment -name SDC_FILE soc_demo.sdc
 

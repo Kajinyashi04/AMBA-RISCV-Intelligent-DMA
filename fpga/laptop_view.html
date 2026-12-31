@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><title>Demo lọc ảnh trên FPGA</title>
+<style>
+:root{--bg:#0c1424;--line:#5b7ba8;--text:#f0f0f0;--hi:#50e890;--dim:#93a4bf}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,sans-serif;
+ display:flex;flex-direction:column;align-items:center;gap:18px;padding:18px}
+h1{font-size:22px;margin:0}
+#msg{color:var(--dim);font-size:14px}#msg.bad{color:#ffb35c;font-size:18px}
+.imgs{display:flex;gap:4vw;justify-content:center}
+figure{margin:0;text-align:center}
+figcaption{font:600 18px ui-monospace,monospace;color:var(--hi);min-height:1.6em;white-space:pre}
+canvas{width:min(42vw,50vh);height:min(42vw,50vh);image-rendering:pixelated;border:2px solid var(--line);display:block}
+#txt{font:600 clamp(14px,1.7vw,20px)/1.45 ui-monospace,monospace;margin:0;white-space:pre}
+#txt b{color:var(--hi)}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:1000px}
+button{font:inherit;color:var(--text);background:#18243c;border:1px solid var(--line);border-radius:6px;padding:7px 13px;cursor:pointer}
+button:hover{background:#22345a}button:focus-visible{outline:2px solid var(--hi)}
+button.on{background:var(--hi);color:#06210f;border-color:var(--hi)}
+</style></head><body>
+<h1>RISC-V SoC + DMA + accelerator 16×16 PE</h1>
+<div id="msg" role="status">Đang kết nối kit...</div>
+<div class="imgs">
+ <figure><figcaption id="c0"></figcaption><canvas id="i0" width="64" height="64"></canvas></figure>
+ <figure><figcaption id="c1"></figcaption><canvas id="i1" width="64" height="64"></canvas></figure>
+</div>
+<pre id="txt"></pre>
+<div class="ctl" id="fil"></div>
+<div class="ctl" id="img"></div>
+<script>
+const F=["Sobel edge","Sobel X","Sobel Y","Outline","Sharpen","Gauss blur ×3","Emboss","Negative"];
+let sw=null,seq=-1;
+const $=i=>document.getElementById(i);
+function btn(p,t,f){const b=document.createElement("button");b.textContent=t;b.onclick=f;$(p).append(b);return b}
+const post=v=>{sw=v;mark();fetch("/sw?v="+(v===null?"kit":v),{method:"POST"}).catch(()=>{})};
+const base=()=>sw===null?0:sw&31;
+const fb=F.map((t,i)=>btn("fil",(i+1)+". "+t,()=>post(base()&24|i)));
+const ib=[0,1,2,3].map(i=>btn("img","Ảnh "+(i+1),()=>post(base()&7|i<<3)));
+const au=btn("img","Tự chuyển",()=>post(base()|512)),kt=btn("img","Dùng công tắc trên kit",()=>post(null));
+function mark(){const m=sw!==null&&!(sw&512);
+ fb.forEach((b,i)=>b.classList.toggle("on",m&&(sw&7)===i));ib.forEach((b,i)=>b.classList.toggle("on",m&&(sw>>3&3)===i));
+ au.classList.toggle("on",sw!==null&&!!(sw&512));kt.classList.toggle("on",sw===null)}
+function draw(id,s){const d=atob(s),c=$(id).getContext("2d"),m=c.createImageData(64,64);
+ for(let i=0;i<4096;i++){const v=d.charCodeAt(i);m.data.set([v,v,v,255],i*4)}c.putImageData(m,0,0)}
+const str=(r,a,b)=>r.slice(a,b).map(x=>x[0]).join("").trim();
+async function tick(){
+ try{const s=await(await fetch("/state")).json();
+  $("msg").textContent=s.ok?"Đang đọc trực tiếp từ kit: "+s.msg:s.msg;$("msg").classList.toggle("bad",!s.ok);
+  if(s.sw!==sw){sw=s.sw;mark()}
+  if(s.seq!==seq){seq=s.seq;draw("i0",s.left);draw("i1",s.right);
+   $("c0").textContent=str(s.rows[2],0,21);$("c1").textContent=str(s.rows[2],21,40);
+   const t=$("txt");t.textContent="";
+   for(const r of[20,22,24,26]){for(const[c,h]of s.rows[r]){const e=document.createElement(h?"b":"span");e.textContent=c;t.append(e)}t.append("\n")}}
+ }catch(e){$("msg").textContent="Mất kết nối với laptop_view.py, hãy chạy lại script";$("msg").classList.add("bad")}
+ setTimeout(tick,150)}
+addEventListener("keydown",e=>{if(e.ctrlKey||e.altKey||e.metaKey)return;const n=+e.key;
+ if(n>=1&&n<=8)post(base()&24|n-1);else if(e.key==="ArrowRight")post(base()&7|(base()+8&24));
+ else if(e.key==="ArrowLeft")post(base()&7|(base()-8&24));else if(e.key==="a")post(base()|512);else if(e.key==="k")post(null)});
+mark();tick();
+</script></body></html>

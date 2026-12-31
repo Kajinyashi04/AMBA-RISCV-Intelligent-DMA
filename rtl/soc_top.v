@@ -13,6 +13,7 @@
 module soc_top #(
     parameter RAM_INIT  = "",  // file hex nap san vao RAM khi tong hop FPGA (rong = khong nap)
     parameter VGA_EN    = 0,   // 1 = them khoi VGA cho demo loc anh (fpga/demo_top.v), 0 = khong sinh gi
+    parameter JTAG_EN   = 0,   // 1 = them fpga/jtag_view.v (can VGA_EN = 1), xem man hinh tu laptop
     parameter FONT_FILE = "rtl/periph/font8x8.hex"
 ) (
     input  wire clk,
@@ -196,12 +197,23 @@ module soc_top #(
     generate if (VGA_EN) begin : g_vga
         wire        vga_rd_hit;
         wire [31:0] vga_rd_data;
+        wire        disp_we;
+        wire [13:0] disp_addr;
+        wire [7:0]  disp_data;
+        wire [9:0]  sw_use;
+        if (JTAG_EN) begin : g_jtag
+            jtag_view u_view (.clk(clk), .rst_n(rst_n), .mem_we(disp_we), .mem_addr(disp_addr),
+                              .mem_data(disp_data), .sw_board(sw_in), .sw_out(sw_use));
+        end else begin : g_nojtag
+            assign sw_use = sw_in;
+        end
         vga_port #(.FONT_FILE(FONT_FILE)) u_vga (
             .clk(clk), .rst_n(rst_n),
             .s_awaddr(s2_awaddr), .s_awvalid(s2_awvalid), .s_awready(s2_awready),
             .s_wdata(s2_wdata), .s_wvalid(s2_wvalid), .s_wready(s2_wready),
             .s_araddr(s2_araddr), .s_arvalid(s2_arvalid), .s_arready(s2_arready),
-            .rd_hit(vga_rd_hit), .rd_data(vga_rd_data), .sw_in(sw_in),
+            .rd_hit(vga_rd_hit), .rd_data(vga_rd_data), .sw_in(sw_use),
+            .mem_we_o(disp_we), .mem_addr_o(disp_addr), .mem_data_o(disp_data),
             .vga_clk(vga_clk), .vga_hs(vga_hs), .vga_vs(vga_vs), .vga_blank_n(vga_blank_n),
             .vga_r(vga_r), .vga_g(vga_g), .vga_b(vga_b)
         );

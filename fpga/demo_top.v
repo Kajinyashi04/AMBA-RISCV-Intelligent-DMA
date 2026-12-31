@@ -8,6 +8,7 @@
 //   - LEDR[0] da xong it nhat mot anh, LEDR[1] bus_err, LEDR[2] nhip tim,
 //     LEDR[3] PASS (moi pixel accelerator = CPU), LEDR[4] FAIL
 //   - KEY[0]  reset
+//   - Khong co man VGA: python3 fpga/laptop_view.py xem va dieu khien qua USB-Blaster
 // =============================================================================
 module demo_top #(
     parameter RAM_INIT  = "../sw_test/demo/demo.hex",
@@ -35,7 +36,7 @@ module demo_top #(
     wire [1:0]  board;
     wire [31:0] dbg_val;
     assign VGA_SYNC_N = 1'b0;            // khong dung sync-on-green
-    soc_top #(.RAM_INIT(RAM_INIT), .VGA_EN(1), .FONT_FILE(FONT_FILE)) u_soc (
+    soc_top #(.RAM_INIT(RAM_INIT), .VGA_EN(1), .JTAG_EN(1), .FONT_FILE(FONT_FILE)) u_soc (
         .clk(CLOCK_50), .rst_n(rst_n),
         .bus_err(LEDR[1]), .debug_done(),
         .board_status(board), .dbg_sel({3'd0, sw8_s}), .dbg_val(dbg_val),
