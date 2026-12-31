@@ -21,6 +21,18 @@ khoi VGA chi duoc sinh khi `VGA_EN = 1`.
 | LEDR[3] / LEDR[4] | PASS / FAIL: moi pixel accelerator trung voi CPU |
 | LEDR[0], [1], [2] | Da xong it nhat mot hinh / bus_err / nhip tim |
 
+## Khong co man hinh VGA: xem tren laptop
+Cam day USB-Blaster (day dang dung de nap), nap `soc_demo.sof`, dong cua so Programmer roi chay:
+
+    python3 fpga/laptop_view.py
+
+Trinh duyet mo ra, hien anh goc, anh da loc va so cycle, doc truc tiep tu bo nho hien thi trong FPGA. Khong can cai
+them goi Python. Neu bao khong thay quartus_stp thi them `--quartus <thu muc cai>/quartus/bin/quartus_stp`.
+
+- Nut bam hoac phim 1..8: bo loc. Mui ten trai / phai: anh. `a`: tu chuyen. `k`: tra quyen ve SW tren kit.
+- Bam nut tren laptop thi SW tren kit tam thoi khong co tac dung; dong script (Ctrl+C) thi SW lai dung nhu cu.
+- FPGA: `fpga/jtag_view.v` dung IP In-System Sources and Probes. Laptop chi doc va ve, moi phep loc van chay tren kit.
+
 ## Dung anh cua ban
 Khong can RISC-V GCC, chi can `pip install pillow`:
 
@@ -60,6 +72,8 @@ Cach do, can noi dung khi trinh bay:
 ## Kiem tra
 - `sh sim/run_vga_demo.sh` (Verilator): 4 anh x 8 bo loc, so bo nho hien thi va khung hinh lay o chan VGA voi
   golden model numpy (`model/demo_golden.py`), kiem tra timing HS/VS 800x525.
+- `sim/tb_jtag_view.v` (nam trong `run_vga_demo.sh`): doc het man hinh qua probe, so voi bo nho VGA. Thu cua so
+  laptop khong can kit: `python3 fpga/laptop_view.py --quartus model/mock_quartus.tcl` (sau khi chay mo phong).
 - `sh sim/run_regression.sh` chay them 1 to hop bang iverilog.
 - Sua `demo.c` thi chay `sh sw_test/demo/build.sh`.
 

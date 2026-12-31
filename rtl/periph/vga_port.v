@@ -37,6 +37,11 @@ module vga_port #(
     output reg         rd_hit,       // 1 = lan doc nay la cua SW, soc_top lay rd_data
     output reg  [31:0] rd_data,
 
+    // Lenh ghi bo nho hien thi, cho khoi xem qua JTAG (fpga/jtag_view.v) giu ban sao
+    output wire        mem_we_o,
+    output wire [13:0] mem_addr_o,
+    output wire [7:0]  mem_data_o,
+
     input  wire [9:0]  sw_in,
 
     output reg         vga_clk,
@@ -75,6 +80,10 @@ module vga_port #(
             end
         end
     end
+
+    assign mem_we_o   = mem_we;
+    assign mem_addr_o = ptr;
+    assign mem_data_o = wr_dat[7:0];
 
     // ---------------- Doc SW ----------------
     reg [9:0] sw_m, sw_s;
